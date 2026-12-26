@@ -8,6 +8,7 @@ import UiSurface from '../components/ui/Surface.vue';
 import { formatDateTime, t } from '../i18n.js';
 import { can } from '../authorization.ts';
 import store from '../store.js';
+import { usesCentralIdentity } from '../gateway.ts';
 import UserGroupAssignment from '../components/admin/UserGroupAssignment.vue';
 import { useUserGroupOptions } from '../composables/useUserGroupOptions.ts';
 import { filterAdminUsers } from '../admin/user-list.ts';
@@ -178,13 +179,13 @@ onMounted(async () => {
                     <UiButton v-else-if="can('users.ban') && canTarget(user) && user.id !== store.session?.userId" variant="destructive" size="sm" @click="openBanDialog(user)">
                       {{ t('users.disable') }}
                     </UiButton>
-                    <UiButton v-if="can('users.profile.update') && canTarget(user)" variant="secondary" size="sm" @click="editProfile(user)">{{ t('common.edit') }}</UiButton>
-                    <UiButton v-if="store.session?.isSuperAdmin" variant="secondary" size="sm" @click="resetPassword(user)">{{ t('users.resetPassword') }}</UiButton>
+                    <UiButton v-if="!usesCentralIdentity && can('users.profile.update') && canTarget(user)" variant="secondary" size="sm" @click="editProfile(user)">{{ t('common.edit') }}</UiButton>
+                    <UiButton v-if="!usesCentralIdentity && store.session?.isSuperAdmin" variant="secondary" size="sm" @click="resetPassword(user)">{{ t('users.resetPassword') }}</UiButton>
                     <UiButton v-if="can('users.delete') && canTarget(user) && user.id !== store.session?.userId" variant="destructive" size="sm" @click="removeUser(user)">{{ t('common.delete') }}</UiButton>
                     <UiButton v-if="can('users.login_history.read') && canTarget(user)" variant="secondary" size="sm" class="user-details-trigger" :title="t('users.details.open')" :aria-label="t('users.details.open')" @click="openDetails(user)">
                       <UserRoundSearch :size="18" aria-hidden="true" />
                     </UiButton>
-                    <UserGroupAssignment v-if="store.session?.isSuperAdmin" :key="`${user.id}:${user.authzVersion}`" :user="user" :roles="roles" :has-more-roles="hasMore" :roles-loading="rolesLoading" @more-roles="loadMore" @changed="loadUsers" />
+                    <UserGroupAssignment v-if="!usesCentralIdentity && store.session?.isSuperAdmin" :key="`${user.id}:${user.authzVersion}`" :user="user" :roles="roles" :has-more-roles="hasMore" :roles-loading="rolesLoading" @more-roles="loadMore" @changed="loadUsers" />
                   </div>
                 </td>
               </tr>

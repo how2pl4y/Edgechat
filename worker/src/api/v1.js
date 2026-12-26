@@ -1,3 +1,4 @@
+import { centralEnabled } from "../central-auth.js";
 import { verifyPassword } from '../auth.js';
 import { directEnabled, uploadLimits } from '../storage/direct-config.ts';
 import { verifyLoginSecurity } from '../login-security.ts';
@@ -93,15 +94,15 @@ export function registerV1Routes(app) {
     return c.json({
       apiVersion: 1,
       site,
-      loginVerification,
+      loginVerification: centralEnabled(c.env) ? { enabled: false, provider: "1017k" } : loginVerification,
       limits: {
         maxUploadBytes: limits.proxyBytes,
         maxDirectUploadBytes: directUploads ? limits.bytes : 0,
         messageRetentionDays: Number(c.env.MESSAGE_RETENTION_DAYS || 30)
       },
       features: {
-        deviceSessions: true,
-        realtimeTickets: true,
+        deviceSessions: !centralEnabled(c.env),
+        realtimeTickets: !centralEnabled(c.env),
         idempotentMessages: true,
         idempotentUploads: hasFileStorage(c.env),
         directUploads,

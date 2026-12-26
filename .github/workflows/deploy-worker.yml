@@ -110,30 +110,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EDGECHAT_D1_DATABASE_ID: ${{ steps.ensure_resources.outputs.d1_database_id }}
         run: node .github/scripts/prepare-d1-migrations.mjs --verify
-      - name: Sync administrator credentials (optional)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EDGECHAT_D1_DATABASE_ID: ${{ steps.ensure_resources.outputs.d1_database_id }}
-          EDGECHAT_ADMIN_USERNAME: ${{ secrets.EDGECHAT_ADMIN_USERNAME || secrets.CFCHAT_ADMIN_USERNAME }}
-          EDGECHAT_ADMIN_PASSWORD: ${{ secrets.EDGECHAT_ADMIN_PASSWORD || secrets.CFCHAT_ADMIN_PASSWORD }}
-          EDGECHAT_ADMIN_DISPLAY_NAME: ${{ secrets.EDGECHAT_ADMIN_DISPLAY_NAME || secrets.CFCHAT_ADMIN_DISPLAY_NAME }}
-        shell: bash
-        run: |
-          if [[ -n "$EDGECHAT_ADMIN_USERNAME" && -n "$EDGECHAT_ADMIN_PASSWORD" ]]; then
-            node .github/scripts/sync-admin-credentials.ts
-          elif [[ -n "$EDGECHAT_ADMIN_USERNAME" || -n "$EDGECHAT_ADMIN_PASSWORD" ]]; then
-            echo "Configure both EDGECHAT_ADMIN_USERNAME and EDGECHAT_ADMIN_PASSWORD Repository Secrets."
-            exit 1
-          else
-            echo "Skipping administrator credential sync; admin credentials were not provided."
-          fi
-      - name: Verify login administrator
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EDGECHAT_D1_DATABASE_ID: ${{ steps.ensure_resources.outputs.d1_database_id }}
-        run: node .github/scripts/prepare-d1-migrations.mjs --verify-admin
       # 先注入 S3，再发布无 R2 binding 的版本；缺省分支不执行任何额外云操作。
       - name: Configure custom S3 secret (optional)
         env:
@@ -206,16 +182,6 @@ jobs:
             test -n "$EDGECHAT_TURN_KEY_ID" && test -n "$EDGECHAT_TURN_API_TOKEN"
             printf '%s' "$EDGECHAT_TURN_KEY_ID" | npx wrangler secret put EDGECHAT_TURN_KEY_ID --config wrangler.ci.toml
             printf '%s' "$EDGECHAT_TURN_API_TOKEN" | npx wrangler secret put EDGECHAT_TURN_API_TOKEN --config wrangler.ci.toml
-          fi
-      - name: Configure Turnstile secret (optional)
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EDGECHAT_TURNSTILE_SECRET_KEY: ${{ secrets.EDGECHAT_TURNSTILE_SECRET_KEY }}
-        shell: bash
-        run: |
-          if [[ -n "$EDGECHAT_TURNSTILE_SECRET_KEY" ]]; then
-            printf '%s' "$EDGECHAT_TURNSTILE_SECRET_KEY" | npx wrangler secret put EDGECHAT_TURNSTILE_SECRET_KEY --config wrangler.ci.toml
           fi
       - name: Remove temporary secret files
         if: always()

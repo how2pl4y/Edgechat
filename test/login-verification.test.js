@@ -154,12 +154,12 @@ test('隐身入口仅启用时渲染带 nonce 的验证脚本，表单不绕过�
   assert.equal((await submit('valid')).status, 429);
 });
 
-test('Actions 模板默认带原生限流，Secret 使用 secret put，前端逐次提交才执行挑战', () => {
+test('Actions 模板默认带原生限流，生产身份配置由 1017K 负责，兼容模式逐次提交才执行挑战', () => {
   const config = readFileSync(new URL('../wrangler.example.toml', import.meta.url), 'utf8');
   assert.match(config, /name = "LOGIN_RATE_LIMITER"[\s\S]*?limit = 10, period = 60/);
   assert.match(config, /name = "API_RATE_LIMITER"[\s\S]*?limit = 120, period = 60/);
   const workflow = readFileSync(new URL('../.github/workflows/deploy-worker.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /wrangler secret put EDGECHAT_TURNSTILE_SECRET_KEY --config wrangler.ci.toml/);
+  assert.doesNotMatch(workflow, /EDGECHAT_TURNSTILE_SECRET_KEY/);
   const component = readFileSync(new URL('../frontend/src/components/LoginVerification.vue', import.meta.url), 'utf8');
   assert.match(component, /execution: 'execute'/);
   assert.match(component, /onBeforeUnmount/);

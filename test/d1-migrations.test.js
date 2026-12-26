@@ -344,10 +344,12 @@ test("部署工作流每次发布都在 Worker 之前准备并执行 D1 迁移",
 	assert.match(workflow, /\.tmp\/edgechat-d1-migrations\.sql/);
 });
 
-test("CI Wrangler 配置保留收件箱 Durable Object 与管理员变量", () => {
+test("CI Wrangler 配置保留收件箱 Durable Object 与中心身份绑定", () => {
 	const config = readFileSync(new URL("../wrangler.example.toml", import.meta.url), "utf8");
 
-	assert.match(config, /ADMIN_USERNAMES = "admin"/);
+	assert.match(config, /APP_ID = "edgechat"/);
+	assert.match(config, /binding = "AUTH"\s+service = "1017-key"\s+entrypoint = "AuthService"/);
+	assert.doesNotMatch(config, /ADMIN_USERNAMES/);
 	assert.match(config, /name = "USER_INBOX"\s+class_name = "UserInbox"/);
 	assert.match(config, /tag = "v2"\s+new_sqlite_classes = \["UserInbox"\]/);
 });

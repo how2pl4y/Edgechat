@@ -1,5 +1,6 @@
 import { hasPermission } from '../../shared/admin-permissions.ts';
 import store from './store.js';
+import { usesCentralIdentity } from './gateway.ts';
 export const PAGE_PERMISSIONS = {
   dashboard: ['dashboard.read'], users: ['users.read'], channels: ['channels.read'], storage: ['storage.read'],
   invites: ['users.create', 'invites.read'], telegram: ['telegram.read'], site: ['site.read'],
@@ -7,6 +8,7 @@ export const PAGE_PERMISSIONS = {
 };
 export const can = (key: string) => hasPermission(store.session, key);
 export function canVisit(page: string) {
+  if (usesCentralIdentity && ['invites', 'login-verification', 'rbac'].includes(page)) return false;
   return page in PAGE_PERMISSIONS ? PAGE_PERMISSIONS[page].some(can) : Boolean(store.session?.isSuperAdmin);
 }
 export function firstAdminPage() {

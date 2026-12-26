@@ -25,7 +25,7 @@ function startup({ token = '', native = false, origin = '', documentSession = fa
   const context = {
     reactive, AbortController, normalizeSiteColorTheme,
     isDemoMode: false, runtimeSessionToken: '', isCapacitorAndroid: native,
-    hasDocumentSession: documentSession, isGatewayMode: documentSession,
+    hasDocumentSession: documentSession, isGatewayMode: documentSession, usesCentralIdentity: false,
     getStoredToken: () => token,
     setStoredToken: (value) => { token = value; },
     clearStoredToken: () => { token = ''; },
@@ -46,7 +46,7 @@ function startup({ token = '', native = false, origin = '', documentSession = fa
 function routeGuard(store) {
   const router = { beforeEach(guard) { this.guard = guard; } };
   runInNewContext(withoutImports(read('router.js')).replace('export default router;', ''), {
-    store, isCapacitorAndroid: false, isDemoMode: false,
+    store, isCapacitorAndroid: false, isDemoMode: false, usesCentralIdentity: false,
     createRouter: () => router, createWebHistory() {}, createWebHashHistory() {}
   });
   return router.guard;

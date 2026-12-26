@@ -1,7 +1,8 @@
-﻿<script setup>
+<script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api.js';
+import { usesCentralIdentity } from '../gateway.ts';
 import store from '../store.js';
 import TelegramNotificationSettings from '../components/settings/TelegramNotificationSettings.vue';
 import VisualEffectsSettings from '../components/settings/VisualEffectsSettings.vue';
@@ -63,7 +64,7 @@ async function saveProfile() {
   try {
     const submittedBio = profileForm.bio;
     const payload = await api.updateProfile({
-      displayName: profileForm.displayName,
+      ...(!usesCentralIdentity ? { displayName: profileForm.displayName } : {}),
       bio: normalizeBio(submittedBio)
     });
     store.setSession(payload.session);
@@ -83,6 +84,8 @@ async function saveProfile() {
     savingProfile.value = false;
   }
 }
+
+function openCentralProfile() { window.location.assign("/auth/account?section=profile"); }
 
 async function openAvatarPicker() {
   if (!isCapacitorAndroid) {
@@ -308,7 +311,7 @@ async function changePassword() {
         <div class="settings-header__right">
           <LanguageSwitch />
           <div class="avatar-block">
-            <button type="button" class="avatar-trigger" @click="openAvatarPicker" :title="t('settings.changeAvatarTitle')">
+            <button type="button" class="avatar-trigger" @click="usesCentralIdentity ? openCentralProfile() : openAvatarPicker()" :title="t('settings.changeAvatarTitle')">
               <UiAvatar
                 :src="session?.avatarUrl"
                 :alt="t('settings.avatarAlt')"
@@ -326,7 +329,7 @@ async function changePassword() {
               accept="image/*"
               @change="onAvatarFileSelected"
             />
-            <div class="avatar-actions">
+            <div v-if="!usesCentralIdentity" class="avatar-actions">
               <span class="avatar-hint">{{ uploadingAvatar ? t('common.processing') : t('settings.changeAvatarHint') }}</span>
               <button
                 v-if="session?.avatarUrl"
@@ -356,6 +359,7 @@ async function changePassword() {
             <span>{{ t('auth.displayName') }}</span>
             <input
               v-model.trim="profileForm.displayName"
+              :disabled="usesCentralIdentity"
               :placeholder="t('settings.displayNameHint')"
               autocomplete="nickname"
             />
@@ -386,6 +390,8 @@ async function changePassword() {
 
         <section class="settings-section">
           <h2>{{ t('settings.securitySection') }}</h2>
+          <a v-if="usesCentralIdentity" href="/auth/account?section=security">1017K · {{ t('settings.securitySection') }}</a>
+          <template v-else>
           <label class="field-compact">
             <span>{{ t('settings.currentPassword') }}</span>
             <input
@@ -405,6 +411,7 @@ async function changePassword() {
           <button type="button" class="save-btn" :disabled="savingPassword" @click="changePassword">
             {{ savingPassword ? t('settings.updatingPassword') : t('settings.updatePassword') }}
           </button>
+          </template>
         </section>
         <VisualEffectsSettings class="settings-section" />
         <TelegramNotificationSettings class="settings-section" />

@@ -24,7 +24,9 @@ enabled = false
 command = "npm run schema:generate"
 
 [vars]
-ADMIN_USERNAMES = "admin"
+APP_ID = "edgechat"
+APP_ORIGIN = "https://chat.10171017.xyz"
+AUTH_ORIGIN = "https://key.10171017.xyz"
 MESSAGE_RETENTION_DAYS = "30"
 SOFT_DELETE_RETENTION_DAYS = "60"
 GC_BATCH_SIZE = "90"
@@ -51,6 +53,11 @@ simple = { limit = 10, period = 60 }
 name = "API_RATE_LIMITER"
 namespace_id = "218402"
 simple = { limit = 120, period = 60 }
+
+[[services]]
+binding = "AUTH"
+service = "1017-key"
+entrypoint = "AuthService"
 
 [[d1_databases]]
 binding = "DB"

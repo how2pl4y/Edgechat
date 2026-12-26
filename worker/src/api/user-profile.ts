@@ -1,5 +1,6 @@
 import type { Hono } from "hono";
 import { validateBio, parseLocalUserId } from "../../../shared/user-profile.ts";
+import { centralEnabled, browserSession } from "../central-auth.js";
 import { putSession } from "../auth.js";
 import { resolveAvatarKeyUpdate, isR2ObjectUnavailableError } from "../avatar-policy.js";
 import { getUserProfile } from "../data/users.js";
@@ -20,6 +21,7 @@ export function registerUserProfileRoutes(app: Hono) {
 		if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
 			return errorResponse("参数无效");
 		}
+		if (centralEnabled(c.env) && Object.keys(payload).some(key => key !== "bio")) return errorResponse("请在 1017K 管理账号资料", 403);
 		const updates: string[] = [];
       if (Object.keys(payload).some((key) => !['displayName', 'bio', 'avatarKey'].includes(key))) return errorResponse('请求包含不允许修改的字段');
 		const binds: (string | null)[] = [];
@@ -63,6 +65,7 @@ export function registerUserProfileRoutes(app: Hono) {
 		if (!profile) return errorResponse("用户资料不可用", 404);
 		const { id: _id, ...fields } = profile;
 		const merged = { ...session, ...fields };
+		if (centralEnabled(c.env)) return c.json({ session: browserSession(merged) });
 		await putSession(c.env, merged);
 		return c.json({ session: merged });
 	});

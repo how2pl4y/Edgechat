@@ -307,7 +307,7 @@ test('用户组选择位于最右侧操作区，不再增高姓名列', () => {
   const actionsCell = usersSource.match(/<td class="admin-user-actions"[^>]*>([\s\S]*?)<\/td>/)[1];
   const usersStyles = read('../frontend/src/styles/admin/users.css');
   assert.doesNotMatch(identityCell, /UserGroupAssignment/);
-  assert.match(actionsCell, /<UserGroupAssignment[^>]+v-if="store\.session\?\.isSuperAdmin"/);
+  assert.match(actionsCell, /<UserGroupAssignment[^>]+v-if="!usesCentralIdentity && store\.session\?\.isSuperAdmin"/);
   assert.match(actionsCell, /<UserGroupAssignment[^\n]+\/>\s*<\/div>\s*$/);
   assert.match(usersStyles, /\.admin-user-actions \.group-assignment\s*\{[^}]*margin: 0;[^}]*margin-inline-start: auto;/);
 });

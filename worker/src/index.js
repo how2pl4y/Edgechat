@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { centralEnabled, browserSession, legacyIdentityPath } from './central-auth.js';
 import { registerDirectUploads } from './api/direct-uploads.ts';
 import { isValidNewUsername, USERNAME_RULE_ERROR } from '../../shared/username.ts';
 import { cors } from 'hono/cors';
@@ -69,6 +70,7 @@ const app = new Hono();
 
 app.use('/api/*', async (c, next) => {
   const path = new URL(c.req.url).pathname;
+  if (centralEnabled(c.env) && legacyIdentityPath(path, c.req.method)) return errorResponse("请使用 1017K 登录或管理账号", 410);
   const uploadLimit = Number(c.env.MAX_FILE_SIZE || 20971520) + 1024 * 1024;
   const maxBytes = ['/api/upload', '/api/v1/uploads'].includes(path) ? uploadLimit : undefined;
   if (requestBodyTooLarge(c.req.raw, maxBytes)) {
@@ -192,6 +194,7 @@ registerLoginNetworkRoutes(app);
 
 app.get('/api/auth/session', async (c) => {
   const session = c.get('session');
+  if (centralEnabled(c.env)) return c.json({ session: browserSession(session) }, 200, { 'Cache-Control': 'no-store' });
   c.header('Set-Cookie', sessionCookie(c.req.raw, session.token));
   return c.json({ session });
 });

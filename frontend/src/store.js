@@ -10,7 +10,7 @@ import api from './api.js';
 import { applySiteMetadata } from './site-metadata.js';
 import { normalizeSiteColorTheme } from '../../shared/site-theme.ts';
 import { applySiteColorTheme } from './site-theme.ts';
-import { hasDocumentSession, isGatewayMode } from './gateway.ts';
+import { hasDocumentSession, isGatewayMode, usesCentralIdentity } from './gateway.ts';
 import {
   addAuthInvalidListener,
   clearStoredToken,
@@ -85,7 +85,7 @@ async function initializeSession() {
     return;
   }
 
-  if (hasDocumentSession && !isDemoMode && !isCapacitorAndroid) {
+  if ((hasDocumentSession || usesCentralIdentity) && !isDemoMode && !isCapacitorAndroid) {
     // 网关登录可能切换了账号，不能让之前 localStorage 中的旧 token 覆盖刚验证的 Cookie。
     clearAuthState();
   }
@@ -93,7 +93,7 @@ async function initializeSession() {
   setSite(state.site);
   void loadSite();
 
-  if (!state.token && !hasDocumentSession) {
+  if (!state.token && !hasDocumentSession && !usesCentralIdentity) {
     state.ready = true;
     return;
   }
@@ -102,7 +102,7 @@ async function initializeSession() {
     const payload = await api.session();
     state.session = payload.session;
     state.token = payload.session.token;
-    setStoredToken(state.token);
+    if (!usesCentralIdentity) setStoredToken(state.token);
     collectLoginNetwork(payload.session);
   } catch {
     clearAuthState();

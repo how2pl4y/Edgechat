@@ -1,3 +1,4 @@
+import { centralEnabled, validateCentralSession } from './central-auth.js';
 import { deleteSession, getSession, isAdminUser, putSession } from './auth.js';
 import { isUserDisabled } from './user-status.js';
 import { authorizationFromRow } from './rbac/authorization.ts';
@@ -9,6 +10,7 @@ function toNumber(value, fallback = 0) {
 }
 
 export async function validateSession(env, token, { management = false, profile = false, room = null } = {}) {
+  if (centralEnabled(env)) return validateCentralSession(env, token, { management, profile, room });
   const session = await getSession(env, token);
   if (!session) {
     return { ok: false, status: 401, message: '请先登录' };

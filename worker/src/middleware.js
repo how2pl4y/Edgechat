@@ -3,10 +3,26 @@ import { validateSession } from './session.js';
 import { cookieRequestAllowed, extractSessionToken } from './session-cookie.ts';
 import { resolvePolicy } from './rbac/policies.ts';
 import { authorizedDatabase, checkPolicy, policyAssertion, runAuthorizedBatch } from './rbac/authorization.ts';
+import { centralEnabled, centralToken, validateCentralSession } from './central-auth.js';
+import { create1017Key } from './1017k.js';
 import { ApiError } from './errors.js';
 
 export async function authMiddleware(c, next) {
   if (new URL(c.req.url).pathname.startsWith('/api/admin/')) c.header('Cache-Control', 'private, no-store');
+  if (centralEnabled(c.env)) {
+    const request = c.req.raw;
+    const path = new URL(request.url).pathname;
+    const result = await validateCentralSession(c.env, centralToken(request), { profile: path === "/api/auth/session" }, request);
+    if (!result.ok) return errorResponse(result.message, result.status);
+    if (request.headers.get("upgrade")?.toLowerCase() === "websocket" && request.headers.get("origin") !== c.env.APP_ORIGIN) return errorResponse("请求被拒绝", 403);
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      try { if (!(await create1017Key(c.env).verifyCsrf(request))) return errorResponse("请求被拒绝", 403); }
+      catch (error) { return errorResponse("身份验证失败", error.status || 503); }
+    }
+    c.set("session", result.session);
+    await next();
+    return;
+  }
   if (!cookieRequestAllowed(c.req.raw)) return errorResponse('请求被拒绝', 403);
   const token = extractSessionToken(c.req.raw);
   const path = new URL(c.req.url).pathname;
@@ -40,6 +56,7 @@ export async function adminMiddleware(c, next) {
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new ApiError('请求格式无效', 400);
   }
   const path = new URL(c.req.url).pathname;
+  if (centralEnabled(c.env) && method === "PATCH" && /^\/api\/admin\/users\/\d+$/.test(path) && Object.hasOwn(payload, "displayName")) return errorResponse("请在 1017K 管理用户资料", 403);
   const policy = resolvePolicy(method, path, payload);
   if (!policy) throw new ApiError('后台操作未授权', 403);
   checkPolicy(session, policy);

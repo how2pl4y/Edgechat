@@ -59,8 +59,6 @@ test("Cloudflare 生产凭据只注入实际调用 Cloudflare 的步骤", () => 
 		"Initialize D1 schema (first creation only)",
 			"Prepare D1 migrations",
 			"Apply D1 migrations",
-				"Sync administrator credentials (optional)",
-				"Verify login administrator",
 			"Prepare Worker encryption secret",
 			"Deploy worker",
 	]) {
@@ -70,16 +68,9 @@ test("Cloudflare 生产凭据只注入实际调用 Cloudflare 的步骤", () => 
 	}
 });
 
-test("Actions 在管理员初始化后、发布前验证可登录超管，并拒绝只填一项凭据", () => {
-	const generation = getStep("Sync administrator credentials (optional)");
-	assert.match(generation, /node \.github\/scripts\/sync-admin-credentials\.ts/);
-	assert.match(generation, /EDGECHAT_D1_DATABASE_ID: \$\{\{ steps\.ensure_resources\.outputs\.d1_database_id \}\}/);
-	assert.match(generation, /elif \[\[ -n "\$EDGECHAT_ADMIN_USERNAME" \|\| -n "\$EDGECHAT_ADMIN_PASSWORD" \]\]/);
-	assert.match(generation, /exit 1/);
-	assert.match(getStep("Verify login administrator"), /prepare-d1-migrations\.mjs --verify-admin/);
-	assert.match(getStep("Verify login administrator"), /EDGECHAT_D1_DATABASE_ID: \$\{\{ steps\.ensure_resources\.outputs\.d1_database_id \}\}/);
-	assert.ok(workflow.indexOf("      - name: Sync administrator credentials") < workflow.indexOf("      - name: Verify login administrator"));
-	assert.ok(workflow.indexOf("      - name: Verify login administrator") < workflow.indexOf("      - name: Deploy worker"));
+test("Actions 不再同步本地管理员登录凭据", () => {
+  assert.doesNotMatch(workflow, /EDGECHAT_ADMIN_(?:USERNAME|PASSWORD)|CFCHAT_ADMIN_(?:USERNAME|PASSWORD)|sync-admin-credentials|--verify-admin/);
+  assert.match(workflow, /Verify D1 schema contract/);
 });
 
 test("生产部署在创建或修改云资源前运行完整测试", () => {

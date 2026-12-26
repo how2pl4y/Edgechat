@@ -3,12 +3,12 @@ import { getEdgeChatServerOrigin, isCapacitorAndroid, resolveServerUrl } from '.
 import { t } from './i18n.js';
 import { localizedError, localizeErrorMessage } from './localized-error.js';
 import { getRuntimeFileUrl, isDemoMode, requestRuntime } from './runtime.js';
-import { apiPrefix, isGatewayMode } from './gateway.ts';
+import { apiPrefix, isGatewayMode, usesCentralIdentity } from './gateway.ts';
 
 function buildHeaders(extra = {}) {
   const headers = { ...extra };
   const token = getStoredToken();
-  if (token) {
+  if (token && !usesCentralIdentity) {
     headers.Authorization = `Bearer ${token}`;
   }
   return headers;
@@ -23,9 +23,15 @@ async function request(path, options = {}) {
     }
   }
 
+  const headers = buildHeaders(options.headers);
+  if (usesCentralIdentity && !['GET', 'HEAD', 'OPTIONS'].includes(options.method || 'GET')) {
+    const csrf = await fetch('/auth/csrf', { cache: 'no-store' });
+    if (!csrf.ok) throw new Error('1017K 身份验证失败');
+    headers['X-CSRF-Token'] = (await csrf.json()).data.csrfToken;
+  }
   const response = await fetch(resolveServerUrl(`${apiPrefix}${path}`), {
     ...options,
-    headers: buildHeaders(options.headers),
+    headers,
     body:
       options.body instanceof FormData || typeof options.body === 'string'
         ? options.body
@@ -112,6 +118,12 @@ export default {
     });
   },
   logout() {
+    if (usesCentralIdentity) return fetch('/auth/csrf', { cache: 'no-store' }).then(async response => {
+      if (!response.ok) throw new Error('1017K 身份验证失败');
+      const { data } = await response.json();
+      const result = await fetch('/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': data.csrfToken } });
+      if (!result.ok) throw new Error('1017K 退出失败');
+    });
     return request('/auth/logout', { method: 'POST' });
   },
   reportLoginNetwork(probeId, result, options) {
@@ -261,14 +273,14 @@ export default {
     const token = getStoredToken();
     const url = new URL(`${apiPrefix}/ws/${kind}/${roomId}`, getEdgeChatServerOrigin());
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.searchParams.set('token', token || '');
+    if (!usesCentralIdentity) url.searchParams.set('token', token || '');
     return url.toString();
   },
   getInboxWebSocketUrl() {
     const token = getStoredToken();
     const url = new URL(`${apiPrefix}/inbox/ws`, getEdgeChatServerOrigin());
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    url.searchParams.set('token', token || '');
+    if (!usesCentralIdentity) url.searchParams.set('token', token || '');
     return url.toString();
   },
   getFileUrl(keyOrUrl) {
@@ -284,7 +296,7 @@ export default {
       ? new URL(resolveServerUrl(raw), getEdgeChatServerOrigin())
       : new URL(resolveServerUrl(`/files/${encodeURIComponent(raw)}`), getEdgeChatServerOrigin());
     const token = getStoredToken();
-    if (token) {
+    if (token && !usesCentralIdentity) {
       url.searchParams.set('token', token);
     }
     return resolveServerUrl(url.pathname + url.search);

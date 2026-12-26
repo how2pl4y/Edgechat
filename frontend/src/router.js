@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router
 import { isCapacitorAndroid } from './capacitor-platform.ts';
 import { isDemoMode } from './runtime.js';
 import store from './store.js';
+import { usesCentralIdentity } from './gateway.ts';
 import { addAuthInvalidListener } from './auth-storage.js';
 import { canVisit, firstAdminPage } from './authorization.ts';
 
@@ -131,6 +132,7 @@ router.beforeEach(async (to, from) => {
     await store.initialize();
   }
 
+  if (usesCentralIdentity && to.name === 'register') return '/login';
   if (to.meta.public) {
     if (!isDemoMode && store.session && to.path === '/login') {
       return '/';

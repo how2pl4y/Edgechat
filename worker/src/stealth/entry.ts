@@ -1,3 +1,5 @@
+import { create1017Key } from "../1017k.js";
+import { centralEnabled, centralToken, legacyIdentityPath } from "../central-auth.js";
 import { getStealthSettings } from '../data/stealth-settings.ts';
 import { getLoginVerification } from '../data/login-verification.ts';
 import { validateSession } from '../session.js';
@@ -25,9 +27,9 @@ async function assets(request: Request, env, settings, authenticated?: boolean) 
     const token = extractSessionToken(request);
     authenticated = token ? (await validateSession(env, token)).ok : false;
   }
-  if (!authenticated) return privateResponse(response);
+  if (!authenticated && !centralEnabled(env)) return privateResponse(response);
   const html = await response.text();
-  const metadata = `<meta name="app-session" content="1"><meta name="app-path" content="${settings?.enabled ? settings.apiPrefix : '/api'}">`;
+  const metadata = `${centralEnabled(env) ? '<meta name="app-identity" content="1017k">' : ''}<meta name="app-session" content="${authenticated ? 1 : 0}"><meta name="app-path" content="${settings?.enabled ? settings.apiPrefix : '/api'}">`;
   // 只有验证通过的 HTML 才收到运行时路径；永远不把 session token 写进 HTML。
   return privateResponse(new Response(html.replace('</head>', `${metadata}</head>`), {
     status: response.status, headers: response.headers,
@@ -54,6 +56,25 @@ export function createSiteEntry(dispatch) {
       const settings = await getStealthSettings(env.DB);
       const url = new URL(request.url);
       const path = url.pathname;
+      if (centralEnabled(env)) {
+        const key = create1017Key(env);
+        const authResponse = await key.handle(request);
+        if (authResponse) return authResponse;
+        const callback = await integration(request, env, ctx, dispatch);
+        if (callback) return callback;
+        if (settings?.enabled && path.startsWith(`${settings.apiPrefix}/`)) {
+          url.pathname = `/api${path.slice(settings.apiPrefix.length)}`;
+        }
+        const apiPath = url.pathname;
+        if (legacyIdentityPath(apiPath, request.method)) return errorResponse('请使用 1017K 登录或管理账号', 410);
+        if (apiPath.startsWith('/api/') || apiPath.startsWith('/files/')) {
+          return privateResponse(await dispatch(apiPath === path ? request : new Request(url, request), env, ctx));
+        }
+        const token = centralToken(request);
+        const valid = token ? (await validateSession(env, token)).ok : false;
+        if (!valid && settings?.enabled && !['/', '/login', settings.loginPath].includes(path) && !path.startsWith('/assets/')) return notFound();
+        return await assets(request, env, settings, valid);
+      }
       if (!settings?.enabled) {
         if (path.startsWith('/api/') || path.startsWith('/files/')) {
           const response = await dispatch(request, env, ctx);
