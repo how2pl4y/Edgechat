@@ -186,6 +186,17 @@ GitHub Actions 会管理服务端加密 Worker Secrets。首次部署时，如�
 
 ## 部署
 
+### how2pl4y Fork 生产认证
+
+本站生产 Worker `cfchat` 使用 1017K 统一通行证，正式登录地址为 `https://chat.10171017.xyz/auth/login`。生产应用标识为 `edgechat`，通过 `1017-key.AuthService` Service Binding 验证会话，需配置匹配的 `APP_SECRET` 和独立的 `TX_SECRET`。用户的用户名和头像由认证中心同步。本地仅保存聊天所需的稳定身份映射、会话成员关系和业务数据。
+
+- `admin` 角色须授予 `chat.use,app.admin` 权限，可使用聊天与后台管理。
+- `member` 角色须授予 `chat.use` 权限，可使用已授权的聊天资源。
+- 生产环境的账号密码、注册及应用授权统一在认证中心管理。旧版原生客户端的本地密码和设备刷新接口已停用，请通过网页版登录。
+
+下方上游文档中的本地管理员初始化及密码登录说明仅适用于未配置 `APP_ID` 的独立兼容部署。此 Fork 的生产 Actions 已移除管理员密码 Secret 同步。
+
+
 文件默认使用原生 R2，配置步骤不变。特殊情况下可用单个可选 Secret 接入[自定义 S3 兼容存储](docs/s3-storage.md)，无需公开桶或配置 CORS。
 
 **首次登录：没有默认管理员密码，建表 SQL 不会创建账号，也不开放公开注册。** Actions 部署请配置 `EDGECHAT_ADMIN_USERNAME` / `EDGECHAT_ADMIN_PASSWORD` Repository Secrets；手动部署请生成并执行管理员初始化 SQL。完整命令及漏配处理见[首次管理员初始化](docs/admin-bootstrap.md)。管理员登录后可创建用户或注册邀请。
