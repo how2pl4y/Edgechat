@@ -24,28 +24,30 @@ export function browserSession(session) {
 }
 
 async function localIdentity(env, identity, request, key, refreshAvatar) {
-  const admin = Number(identity.role === 'admin' && identity.permissions.includes('app.admin'));
+  const admin = Number(identity.role === 'admin');
   const db = env.DB;
   const select = () => db.prepare(`SELECT u.*, ${AUTHORIZATION_COLUMNS}
     FROM users u ${AUTHORIZATION_JOIN} WHERE u.identity_id = ?`).bind(identity.id).first();
   let user = await select();
   if (!user) {
-    await db.prepare(`INSERT INTO users (identity_id, username, display_name, password_hash, password_salt, is_admin, is_super_admin, management_protected)
-      VALUES (?, ?, ?, '', '', ?, ?, ?) ON CONFLICT(identity_id) DO NOTHING`)
-      .bind(identity.id, identity.username, identity.displayName, admin, admin, admin).run();
+    if (identity.role === 'guest') return null;
+    await db.prepare(`INSERT INTO users (identity_id, identity_role, username, display_name, password_hash, password_salt, is_admin, is_super_admin, management_protected)
+      VALUES (?, ?, ?, ?, '', '', ?, ?, ?) ON CONFLICT(identity_id) DO NOTHING`)
+      .bind(identity.id, identity.role, identity.username, identity.displayName, admin, admin, admin).run();
     user = await select();
     await ensureGeneralChannelMembership(db, user.id);
   }
-  if (user.deleted_at || isUserDisabled(user)) return null;
-  if (user.username !== identity.username || user.display_name !== identity.displayName || Number(user.is_super_admin) !== admin || Number(user.role_id) !== 1) {
+  if (user.deleted_at) return null;
+  if (user.identity_role !== identity.role || user.username !== identity.username || user.display_name !== identity.displayName || Number(user.is_super_admin) !== admin || Number(user.role_id) !== 1) {
     await db.batch([
       db.prepare('UPDATE rbac_user_roles SET role_id = 1 WHERE user_id = ?').bind(user.id),
-      db.prepare(`UPDATE users SET username = ?, display_name = ?, is_admin = ?, is_super_admin = ?,
+      db.prepare(`UPDATE users SET identity_role = ?, username = ?, display_name = ?, is_admin = ?, is_super_admin = ?,
         management_protected = ?, authz_version = authz_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-        .bind(identity.username, identity.displayName, admin, admin, admin, user.id)
+        .bind(identity.role, identity.username, identity.displayName, admin, admin, admin, user.id)
     ]);
     user = await select();
   }
+  if (isUserDisabled(user)) return null;
   if (refreshAvatar && (user.identity_avatar || null) !== identity.avatar) {
     let avatarKey = null;
     if (identity.avatar) {
@@ -64,7 +66,7 @@ async function localIdentity(env, identity, request, key, refreshAvatar) {
   return user;
 }
 
-export async function validateCentralSession(env, token, { profile = false, room = null } = {}, originalRequest) {
+export async function validateCentralSession(env, token, { profile = false, room = null, allowGuest = false } = {}, originalRequest) {
   if (!token) return { ok: false, status: 401, message: '请先登录' };
   try {
     const request = originalRequest || new Request(env.APP_ORIGIN + '/', {
@@ -73,15 +75,25 @@ export async function validateCentralSession(env, token, { profile = false, room
     const key = create1017Key(env);
     const identity = await key.getUser(request);
     if (!identity) return { ok: false, status: 401, message: '请先登录' };
-    if (!identity.permissions.includes('chat.use') || !['admin', 'member'].includes(identity.role)) {
+    if (!['admin', 'user', 'guest'].includes(identity.role)) {
       return { ok: false, status: 403, message: '未获得应用权限' };
+    }
+    if (identity.role === 'guest') {
+      // A new guest needs no chat account; a former user retains history and loses chat access.
+      await localIdentity(env, identity, request, key, false);
+      if (!allowGuest || room) return { ok: false, status: 403, message: '访客仅可访问应用首页' };
+      return { ok: true, session: {
+        token, userId: null, username: identity.username, displayName: identity.displayName,
+        avatarUrl: identity.avatar || '', bio: '', isAdmin: false, isSuperAdmin: false,
+        canAccessAdmin: false, permissions: [], appRole: 'guest', central: true
+      } };
     }
     const user = await localIdentity(env, identity, request, key, profile);
     if (!user) return { ok: false, status: 403, message: '账号已不可用' };
     const session = {
       token, userId: Number(user.id), username: identity.username, displayName: identity.displayName,
       bio: user.bio || '', avatarUrl: user.avatar_key ? publicFileUrl(user.avatar_key) : '',
-      ...authorizationFromRow(user), sessionVersion: Number(user.session_version), central: true
+      ...authorizationFromRow(user), sessionVersion: Number(user.session_version), central: true, appRole: identity.role
     };
     if (!room) return { ok: true, session };
     const state = await readSessionState(env.DB, session, { room });

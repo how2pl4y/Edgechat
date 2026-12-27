@@ -9,8 +9,8 @@ function toNumber(value, fallback = 0) {
   return Number.isFinite(numeric) ? numeric : fallback;
 }
 
-export async function validateSession(env, token, { management = false, profile = false, room = null } = {}) {
-  if (centralEnabled(env)) return validateCentralSession(env, token, { management, profile, room });
+export async function validateSession(env, token, { management = false, profile = false, room = null, allowGuest = false } = {}) {
+  if (centralEnabled(env)) return validateCentralSession(env, token, { management, profile, room, allowGuest });
   const session = await getSession(env, token);
   if (!session) {
     return { ok: false, status: 401, message: '请先登录' };

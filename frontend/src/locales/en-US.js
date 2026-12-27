@@ -4,6 +4,9 @@ import bridge from './instance-bridge/en-US.js';
 import rbac from './rbac/en-US.js';
 import verification from './login-verification/en-US.js';
 export default {
+  'guest.title': 'Guest home',
+  'guest.description': 'Your account has guest access. Contact an administrator to enable chat.',
+  'guest.account': 'Manage 1017K account',
   ...verification,
   ...rbac,
   'call.limit': 'The one-hour call limit was reached. Please call again.',

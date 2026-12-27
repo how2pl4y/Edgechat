@@ -4,6 +4,7 @@ export function activeUserSql(alias = '') {
   const prefix = alias ? `${alias}.` : '';
   // 到期时间直接在查询时判断，避免为少量时间偏差引入定时任务与额外写入。
   return `${prefix}is_disabled = 0
+    AND (${prefix}identity_role IS NULL OR ${prefix}identity_role != 'guest')
     AND (${prefix}disabled_until IS NULL OR datetime(${prefix}disabled_until) <= CURRENT_TIMESTAMP)`;
 }
 

@@ -119,7 +119,7 @@ export async function fileBelongsToUser(db, key, userId) {
 	return Boolean(results[0]);
 }
 
-export async function canAccessFile(db, key, userId = null, trustedOrigins = []) {
+export async function canAccessFile(db, key, userId = null, trustedOrigins = [], { siteOnly = false } = {}) {
 	const cleanKey = String(key || "");
 	if (!cleanKey) return false;
 
@@ -138,11 +138,12 @@ export async function canAccessFile(db, key, userId = null, trustedOrigins = [])
 		.all();
 	const refs = publicRefs.results[0];
 	if (!refs) return false;
-	if (refs.public_reference) return true;
+	if (refs.public_reference && !siteOnly) return true;
 	const icon = classifyStoredSiteIcon(refs.site_icon_url, trustedOrigins);
 	const iconContentType = normalizeContentType(refs.site_icon_content_type);
 	if (icon.kind === 'local' && icon.key === cleanKey &&
 		iconContentType.startsWith('image/') && iconContentType !== 'image/svg+xml') return true;
+	if (siteOnly) return false;
 	// Number(null) 为 0；公开群附件也必须先有有效身份，不能把无会话当成用户放行。
 	const readerId = Number(userId);
 	if (!Number.isInteger(readerId) || readerId <= 0) return false;

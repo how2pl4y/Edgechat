@@ -4,6 +4,9 @@ import bridge from './instance-bridge/zh-CN.js';
 import rbac from './rbac/zh-CN.js';
 import verification from './login-verification/zh-CN.js';
 export default {
+  'guest.title': '访客首页',
+  'guest.description': '当前账号仅有访客权限。请联系管理员开通聊天权限。',
+  'guest.account': '管理 1017K 账号',
   ...verification,
   ...rbac,
   'call.limit': '本次通话已达到 1 小时上限，请重新呼叫。',

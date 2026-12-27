@@ -28,6 +28,12 @@ const router = createRouter({
       meta: { transition: 'page', workspace: true }
     },
     {
+      path: '/guest',
+      name: 'guest-home',
+      component: () => import('./pages/GuestPage.vue'),
+      meta: { transition: 'page' }
+    },
+    {
       path: '/contacts',
       name: 'contacts',
       component: () => import('./pages/ChatPage.vue'),
@@ -132,6 +138,10 @@ router.beforeEach(async (to, from) => {
     await store.initialize();
   }
 
+  if (usesCentralIdentity && store.session?.appRole === 'guest') {
+    return to.name === 'guest-home' ? true : '/guest';
+  }
+  if (to.name === 'guest-home' && store.session) return '/';
   if (usesCentralIdentity && to.name === 'register') return '/login';
   if (to.meta.public) {
     if (!isDemoMode && store.session && to.path === '/login') {

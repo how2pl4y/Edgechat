@@ -56,6 +56,7 @@ async function request(path, options = {}) {
       && !contentType.includes('application/json'))) && typeof window !== 'undefined') {
       dispatchAuthInvalid(error.message);
     }
+    if (usesCentralIdentity && response.status === 403 && rawMessage === '访客仅可访问应用首页' && typeof window !== 'undefined' && window.location.pathname !== '/guest') window.location.replace('/guest');
     if (response.status === 403 && path.startsWith('/admin/') && typeof window !== 'undefined') window.dispatchEvent(new Event('authorization-changed'));
 
     throw error;

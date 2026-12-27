@@ -67,11 +67,15 @@ export function createSiteEntry(dispatch) {
         }
         const apiPath = url.pathname;
         if (legacyIdentityPath(apiPath, request.method)) return errorResponse('请使用 1017K 登录或管理账号', 410);
+        if (apiPath.startsWith('/api/integrations/telegram/avatar/')) {
+          const auth = await validateSession(env, centralToken(request));
+          if (!auth.ok) return errorResponse(auth.message, auth.status);
+        }
         if (apiPath.startsWith('/api/') || apiPath.startsWith('/files/')) {
           return privateResponse(await dispatch(apiPath === path ? request : new Request(url, request), env, ctx));
         }
         const token = centralToken(request);
-        const valid = token ? (await validateSession(env, token)).ok : false;
+        const valid = token ? (await validateSession(env, token, { allowGuest: true })).ok : false;
         if (!valid && settings?.enabled && !['/', '/login', settings.loginPath].includes(path) && !path.startsWith('/assets/')) return notFound();
         return await assets(request, env, settings, valid);
       }

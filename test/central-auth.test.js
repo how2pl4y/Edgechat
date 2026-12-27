@@ -21,7 +21,7 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   };
   let identity = {
     id: 'central-id', username: 'how2pl4y', displayName: 'how2pl4y', avatar: null,
-    appId: 'edgechat', role: 'admin', permissions: ['chat.use', 'app.admin'],
+    appId: 'edgechat', role: 'admin', permissions: [],
     sessionExpiresAt: Math.floor(Date.now() / 1000) + 3600
   };
   env.AUTH = {
@@ -39,6 +39,7 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   assert.equal(session.token, '1017k');
   assert.equal(session.username, 'how2pl4y');
   assert.equal(session.isSuperAdmin, true);
+  assert.equal(session.appRole, 'admin');
   assert.equal((await request('/api/admin/overview')).status, 200);
   assert.equal((await request('/api/auth/login', { method: 'POST' })).status, 410);
   assert.equal((await request('/api/v1/auth/login', { method: 'POST' })).status, 410);
@@ -54,12 +55,35 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   })).status, 200);
   const row = await env.DB.prepare('SELECT identity_id, password_hash, password_salt FROM users').first();
   assert.deepEqual(row, { identity_id: 'central-id', password_hash: '', password_salt: '' });
-  identity = { ...identity, username: 'renamed', displayName: 'renamed', role: 'member', permissions: ['chat.use'] };
+  identity = { ...identity, username: 'renamed', displayName: 'renamed', role: 'user', permissions: [] };
   const changed = await (await request('/api/auth/session')).json();
   assert.equal(changed.session.userId, session.userId);
   assert.equal(changed.session.username, 'renamed');
   assert.equal(changed.session.isSuperAdmin, false);
+  assert.equal(changed.session.appRole, 'user');
+  assert.equal((await request('/api/bootstrap')).status, 200);
   assert.equal((await request('/api/admin/overview')).status, 403);
+  identity = { ...identity, role: 'guest', permissions: ['app.admin', 'chat.use'] };
+  const guest = await (await request('/api/auth/session')).json();
+  assert.equal(guest.session.appRole, 'guest');
+  assert.equal(guest.session.userId, null);
+  assert.equal(guest.session.isAdmin, false);
+  assert.equal((await (await request('/api/me/authorization')).json()).authorization.appRole, 'guest');
+  for (const path of ['/api/bootstrap', '/api/contacts', '/api/channels', '/api/dm', '/api/messages?kind=public&roomId=1', '/api/admin/overview', '/api/v1/rooms/public/1/messages', '/api/inbox/ws', '/api/ws/public/1']) {
+    assert.equal((await request(path)).status, 403, path);
+  }
+  assert.equal((await request('/api/messages/read', { method: 'POST', headers: profileHeaders, body: '{}' })).status, 403);
+  assert.equal((await validateSession(env, token, { room: { kind: 'public', id: 1 } })).status, 403);
+  assert.equal((await validateSession(env, token)).status, 403);
+  assert.equal((await env.DB.prepare('SELECT identity_role FROM users').first()).identity_role, 'guest');
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).total, 1);
+  identity = { ...identity, role: 'user', permissions: [] };
+  assert.equal((await (await request('/api/auth/session')).json()).session.userId, session.userId);
+  identity = { ...identity, id: 'new-guest', username: 'visitor', displayName: 'visitor', role: 'guest' };
+  assert.equal((await request('/api/auth/session')).status, 200);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).total, 1);
+  identity = { ...identity, role: 'unknown', permissions: ['app.admin', 'chat.use'] };
+  assert.equal((await request('/api/auth/session')).status, 403);
   identity = null;
   assert.equal((await request('/api/auth/session')).status, 401);
   assert.equal((await validateSession(env, token)).ok, false);
@@ -73,6 +97,7 @@ test('1017K avatar is mirrored securely and refreshed by version for other membe
   const files = new Map();
   let avatar = origin + '/auth/avatar?v=1';
   let avatarCalls = 0;
+  let role = 'user';
   const bytes = Uint8Array.from([1, 2, 3, 4]);
   const env = {
     DB: createD1Adapter(db), SESSIONS: createKvAdapter(),
@@ -96,7 +121,7 @@ test('1017K avatar is mirrored securely and refreshed by version for other membe
       verifySession: async ({ sessionToken }) => sessionToken === token
         ? { ok: true, data: { user: {
           id: 'avatar-user', username: 'avatar-user', displayName: 'avatar-user',
-          appId: 'edgechat', role: 'member', permissions: ['chat.use'],
+          appId: 'edgechat', role, permissions: [],
           avatar, sessionExpiresAt: Math.floor(Date.now() / 1000) + 3600
         } } }
         : { ok: false, error: { code: 'unauthenticated', message: 'expired' } },
@@ -115,6 +140,10 @@ test('1017K avatar is mirrored securely and refreshed by version for other membe
   assert.equal(object.status, 200);
   assert.deepEqual(new Uint8Array(await object.arrayBuffer()), bytes);
   assert.equal((await request(session.avatarUrl, false)).status, 403);
+  role = 'guest';
+  assert.equal((await request(session.avatarUrl)).status, 403);
+  assert.equal((await (await request('/api/auth/session')).json()).session.avatarUrl, avatar);
+  role = 'user';
   assert.equal((await request('/api/auth/session')).status, 200);
   assert.equal(avatarCalls, 1);
   avatar = origin + '/auth/avatar?v=2';

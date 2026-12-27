@@ -2,6 +2,9 @@ import bridge from './instance-bridge/zh-TW.js';
 import rbac from './rbac/zh-TW.js';
 import verification from './login-verification/zh-TW.js';
 export default {
+  'guest.title': '訪客首頁',
+  'guest.description': '目前帳號僅有訪客權限。請聯絡管理員開通聊天權限。',
+  'guest.account': '管理 1017K 帳號',
   ...verification,
   'maintenance.telegramNotifications': 'TelegramNotifications DO',
   'maintenance.method.telegramNotifications': 'TELEGRAM_NOTIFICATIONS binding + 內部 health 請求',

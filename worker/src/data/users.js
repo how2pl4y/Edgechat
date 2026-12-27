@@ -25,6 +25,7 @@ function mapAdminUser(row, includePermissions) {
 	return {
 		...mapUserSummary(row),
 		...projectUserBan(row),
+		...(row.identity_role ? { appRole: row.identity_role } : {}),
 		createdAt: row.created_at,
 		...identity,
 		...(includePermissions ? { permissions } : {}),
@@ -91,7 +92,7 @@ export async function listContacts(db) {
 export async function listAdminUsers(db, offset = 0, actor = null) {
 	const { results } = await db
 		.prepare(
-				`SELECT u.id, u.username, u.display_name, u.avatar_key, u.is_disabled, u.disabled_until, u.created_at,
+				`SELECT u.id, u.username, u.display_name, u.avatar_key, u.is_disabled, u.disabled_until, u.created_at, u.identity_role,
            ${AUTHORIZATION_COLUMNS}
 				 FROM users u ${AUTHORIZATION_JOIN}
 				 WHERE u.deleted_at IS NULL

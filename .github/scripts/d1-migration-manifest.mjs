@@ -256,6 +256,11 @@ export const D1_MIGRATIONS = [
     file: "worker/migrations/2026-12-26-1017k.sql",
     artifacts: ["column:users.identity_id", "column:users.identity_avatar", "index:idx_users_identity"],
   },
+  {
+    id: "2026-12-26-role-simplification",
+    file: "worker/migrations/2026-12-26-role-simplification.sql",
+    artifacts: ["column:users.identity_role"],
+  },
 ];
 
 // b3f6855 曾发布、0c13e8f 已撤回的迁移：仅识别历史 ledger，不要求新安装创建废弃表，也不删除旧数据。

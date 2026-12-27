@@ -28,8 +28,8 @@ async function changed(c, userId: number) {
 export function registerRbacRoutes(app) {
   app.get('/api/me/authorization', (c) => {
     c.header('Cache-Control', 'private, no-store');
-    const { isSuperAdmin, canAccessAdmin, permissions, role, roleRevision, authzVersion, managementProtected } = c.get('session');
-    return c.json({ authorization: { isSuperAdmin, canAccessAdmin, permissions, role, roleRevision, authzVersion, managementProtected } });
+    const { isSuperAdmin, canAccessAdmin, permissions, role, roleRevision, authzVersion, managementProtected, appRole } = c.get('session');
+    return c.json({ authorization: { isSuperAdmin, canAccessAdmin, permissions, role, roleRevision, authzVersion, managementProtected, ...(appRole ? { appRole } : {}) } });
   });
   app.get('/api/admin/rbac/permissions', (c) => c.json({ permissions: ADMIN_PERMISSIONS }));
   app.get('/api/admin/rbac/roles', async (c) => {

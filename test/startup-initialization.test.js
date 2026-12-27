@@ -43,10 +43,10 @@ function startup({ token = '', native = false, origin = '', documentSession = fa
   return { store, calls, storedToken: () => token };
 }
 
-function routeGuard(store) {
+function routeGuard(store, usesCentralIdentity = false) {
   const router = { beforeEach(guard) { this.guard = guard; } };
   runInNewContext(withoutImports(read('router.js')).replace('export default router;', ''), {
-    store, isCapacitorAndroid: false, isDemoMode: false, usesCentralIdentity: false,
+    store, isCapacitorAndroid: false, isDemoMode: false, usesCentralIdentity,
     createRouter: () => router, createWebHistory() {}, createWebHashHistory() {}
   });
   return router.guard;
@@ -190,4 +190,16 @@ test('site and session API requests abort after a bounded ten-second wait', asyn
     assert.equal(requestUrl, method === 'getSite' ? '/api/site' : '/api/auth/session');
     t.mock.restoreAll();
   }
+});
+
+test('a 1017K guest is routed only to the guest home', async () => {
+  const store = { ready: true, session: { appRole: 'guest' } };
+  const guard = routeGuard(store, true);
+  assert.equal(await guard({ path: '/', name: 'chat', meta: {} }), '/guest');
+  assert.equal(await guard({ path: '/contacts', name: 'contacts', meta: {} }), '/guest');
+  assert.equal(await guard({ path: '/admin', name: 'admin', meta: { admin: true } }), '/guest');
+  assert.equal(await guard({ path: '/settings', name: 'settings', meta: {} }), '/guest');
+  assert.equal(await guard({ path: '/guest', name: 'guest-home', meta: {} }), true);
+  store.session = { appRole: 'user' };
+  assert.equal(await guard({ path: '/guest', name: 'guest-home', meta: {} }), '/');
 });

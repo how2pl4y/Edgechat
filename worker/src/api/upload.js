@@ -111,11 +111,8 @@ export function registerUploadRoutes(app) {
       ? authorization.slice('Bearer '.length).trim()
       : new URL(c.req.url).searchParams.get('token') || '';
     const auth = token ? await validateSession(c.env, token) : null;
-    if (centralEnabled(c.env) && !auth?.ok) {
-      const centralAvatar = await c.env.DB.prepare("SELECT 1 AS found FROM users WHERE identity_id IS NOT NULL AND avatar_key = ? LIMIT 1").bind(key).first();
-      if (centralAvatar) return new Response("Forbidden", { status: 403 });
-    }
-    const canRead = await canAccessFile(c.env.DB, key, auth?.ok ? auth.session.userId : null, [new URL(c.req.url).origin]);
+    const canRead = await canAccessFile(c.env.DB, key, auth?.ok ? auth.session.userId : null,
+      [new URL(c.req.url).origin], { siteOnly: centralEnabled(c.env) && !auth?.ok });
     if (!canRead) {
       return new Response('Forbidden', { status: 403 });
     }

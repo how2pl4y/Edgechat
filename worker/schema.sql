@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   identity_id TEXT,
   identity_avatar TEXT,
+  identity_role TEXT CHECK(identity_role IN ('admin', 'user', 'guest')),
   display_name TEXT NOT NULL,
   bio TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,

@@ -12,7 +12,8 @@ export async function authMiddleware(c, next) {
   if (centralEnabled(c.env)) {
     const request = c.req.raw;
     const path = new URL(request.url).pathname;
-    const result = await validateCentralSession(c.env, centralToken(request), { profile: path === "/api/auth/session" }, request);
+    const allowGuest = request.method === 'GET' && ['/api/auth/session', '/api/me/authorization'].includes(path);
+    const result = await validateCentralSession(c.env, centralToken(request), { profile: path === '/api/auth/session', allowGuest }, request);
     if (!result.ok) return errorResponse(result.message, result.status);
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket" && request.headers.get("origin") !== c.env.APP_ORIGIN) return errorResponse("请求被拒绝", 403);
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
