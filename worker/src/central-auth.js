@@ -6,6 +6,17 @@ import { saveUploadedFile } from './api/upload.js';
 import { readSessionState } from './data/session-state.ts';
 import { publicFileUrl } from './utils.js';
 
+// The app maps the three standard groups to its own capabilities.
+export const CENTRAL_GROUPS = Object.freeze([
+  { id: 1, name: 'admin', chat: true, manage: true },
+  { id: 2, name: 'user', chat: true, manage: false },
+  { id: 3, name: 'guest', chat: false, manage: false }
+]);
+
+export function centralGroup(role) {
+  return CENTRAL_GROUPS.find(group => group.name === role);
+}
+
 export function centralEnabled(env) {
   return Boolean(env.APP_ID);
 }
@@ -24,7 +35,7 @@ export function browserSession(session) {
 }
 
 async function localIdentity(env, identity, request, key, refreshAvatar) {
-  const admin = Number(identity.role === 'admin');
+  const admin = Number(centralGroup(identity.role).manage);
   const db = env.DB;
   const select = () => db.prepare(`SELECT u.*, ${AUTHORIZATION_COLUMNS}
     FROM users u ${AUTHORIZATION_JOIN} WHERE u.identity_id = ?`).bind(identity.id).first();
@@ -66,19 +77,20 @@ async function localIdentity(env, identity, request, key, refreshAvatar) {
   return user;
 }
 
-export async function validateCentralSession(env, token, { profile = false, room = null, allowGuest = false } = {}, originalRequest) {
+export async function validateCentralSession(env, token, { profile = false, room = null, allowGuest = false } = {}, originalRequest, verifiedIdentity) {
   if (!token) return { ok: false, status: 401, message: '请先登录' };
   try {
     const request = originalRequest || new Request(env.APP_ORIGIN + '/', {
       headers: { cookie: '__Host-1017s=' + token }
     });
     const key = create1017Key(env);
-    const identity = await key.getUser(request);
+    const identity = verifiedIdentity || await key.getUser(request);
     if (!identity) return { ok: false, status: 401, message: '请先登录' };
-    if (!['admin', 'user', 'guest'].includes(identity.role)) {
+    const group = centralGroup(identity.role);
+    if (!group) {
       return { ok: false, status: 403, message: '未获得应用权限' };
     }
-    if (identity.role === 'guest') {
+    if (!group.chat) {
       // A new guest needs no chat account; a former user retains history and loses chat access.
       await localIdentity(env, identity, request, key, false);
       if (!allowGuest || room) return { ok: false, status: 403, message: '访客仅可访问应用首页' };
@@ -114,6 +126,7 @@ export function legacyIdentityPath(path, method) {
   if (path === '/api/admin/users' && method === 'POST') return true;
   if (/^\/api\/admin\/users\/[^/]+\/reset-password$/.test(path)) return true;
   if (/^\/api\/admin\/rbac\/users\//.test(path)) return true;
+  if (!['GET', 'HEAD'].includes(method) && /^\/api\/admin\/rbac\/roles(?:\/|$)/.test(path)) return true;
   if (/^\/api\/v1\/realtime\//.test(path)) return true;
   return false;
 }

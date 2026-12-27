@@ -16,6 +16,9 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   db.exec(schema);
   const env = {
     DB: createD1Adapter(db), SESSIONS: createKvAdapter(),
+    ASSETS: { fetch: async () => new Response('<html><head></head><body></body></html>', {
+      headers: { 'content-type': 'text/html' }
+    }) },
     APP_ID: 'edgechat', APP_ORIGIN: origin, AUTH_ORIGIN: 'https://key.example.com',
     APP_SECRET: 'b'.repeat(43), TX_SECRET: 'c'.repeat(43)
   };
@@ -41,12 +44,28 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   assert.equal(session.isSuperAdmin, true);
   assert.equal(session.appRole, 'admin');
   assert.equal((await request('/api/admin/overview')).status, 200);
+  const page = await request('/admin/rbac');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /<meta name="app-session" content="1">/);
+  const { roles, managementUrl } = await (await request('/api/admin/rbac/roles')).json();
+  assert.deepEqual(roles.map(({ name, chat, manage, memberCount }) => ({ name, chat, manage, memberCount })), [
+    { name: 'admin', chat: true, manage: true, memberCount: 1 },
+    { name: 'user', chat: true, manage: false, memberCount: 0 },
+    { name: 'guest', chat: false, manage: false, memberCount: 0 }
+  ]);
+  assert.equal(managementUrl, 'https://key.example.com/account/admin');
+  assert.equal((await (await request('/api/admin/rbac/roles/1/members')).json()).members[0].id, session.userId);
+  assert.deepEqual((await (await request('/api/admin/rbac/roles/2/members')).json()).members, []);
+  assert.equal((await request('/api/admin/rbac/roles/99/members')).status, 404);
   assert.equal((await request('/api/auth/login', { method: 'POST' })).status, 410);
   assert.equal((await request('/api/v1/auth/login', { method: 'POST' })).status, 410);
   assert.equal((await request('/api/admin/users', { method: 'POST' })).status, 410);
   assert.equal((await request('/api/me/profile', { method: 'PATCH', body: '{"bio":"hello"}' })).status, 403);
   const { data } = await (await request('/auth/csrf')).json();
   const profileHeaders = { origin, 'x-csrf-token': data.csrfToken, 'content-type': 'application/json' };
+  for (const [method, path] of [['POST', '/api/admin/rbac/roles'], ['PATCH', '/api/admin/rbac/roles/2'], ['DELETE', '/api/admin/rbac/roles/2'], ['PUT', `/api/admin/rbac/users/${session.userId}/role`]]) {
+    assert.equal((await request(path, { method, headers: profileHeaders, body: '{}' })).status, 410, path);
+  }
   assert.equal((await request('/api/me/profile', {
     method: 'PATCH', headers: profileHeaders, body: '{"displayName":"tamper"}'
   })).status, 403);
@@ -63,6 +82,8 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   assert.equal(changed.session.appRole, 'user');
   assert.equal((await request('/api/bootstrap')).status, 200);
   assert.equal((await request('/api/admin/overview')).status, 403);
+  assert.equal((await request('/api/admin/rbac/roles')).status, 403);
+  assert.equal((await request('/admin/rbac')).status, 403);
   identity = { ...identity, role: 'guest', permissions: ['app.admin', 'chat.use'] };
   const guest = await (await request('/api/auth/session')).json();
   assert.equal(guest.session.appRole, 'guest');
@@ -72,6 +93,8 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   for (const path of ['/api/bootstrap', '/api/contacts', '/api/channels', '/api/dm', '/api/messages?kind=public&roomId=1', '/api/admin/overview', '/api/v1/rooms/public/1/messages', '/api/inbox/ws', '/api/ws/public/1']) {
     assert.equal((await request(path)).status, 403, path);
   }
+  assert.equal((await request('/admin/rbac')).status, 403);
+  assert.equal((await request('/settings')).status, 403);
   assert.equal((await request('/api/messages/read', { method: 'POST', headers: profileHeaders, body: '{}' })).status, 403);
   assert.equal((await validateSession(env, token, { room: { kind: 'public', id: 1 } })).status, 403);
   assert.equal((await validateSession(env, token)).status, 403);
@@ -84,10 +107,18 @@ test('1017K grants control logins, local identity, administration, CSRF, and rev
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).total, 1);
   identity = { ...identity, role: 'unknown', permissions: ['app.admin', 'chat.use'] };
   assert.equal((await request('/api/auth/session')).status, 403);
+  identity = { ...identity, id: 'second-admin', username: 'second-admin', displayName: 'second-admin', role: 'admin' };
+  const refreshedGroups = await (await request('/api/admin/rbac/roles')).json();
+  assert.deepEqual(refreshedGroups.roles.map(group => group.memberCount), [1, 1, 0]);
+  assert.equal((await (await request('/api/admin/rbac/roles/2/members')).json()).members[0].id, session.userId);
   identity = null;
   assert.equal((await request('/api/auth/session')).status, 401);
   assert.equal((await validateSession(env, token)).ok, false);
   assert.equal((await validateSession(env, 'old-token')).ok, false);
+  assert.equal((await worker.fetch(new Request(origin + '/admin/rbac', { headers: { 'sec-fetch-mode': 'navigate' } }), env, { waitUntil() {} })).status, 303);
+  assert.equal((await worker.fetch(new Request(origin + '/api/admin/rbac/roles'), env, { waitUntil() {} })).status, 401);
+  env.AUTH.verifySession = async () => { throw new Error('unavailable'); };
+  assert.equal((await request('/api/admin/rbac/roles')).status, 503);
   db.close();
 });
 

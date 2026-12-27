@@ -1,5 +1,5 @@
-import { create1017Key } from "../1017k.js";
-import { centralEnabled, centralToken, legacyIdentityPath } from "../central-auth.js";
+import { AuthError, create1017Key } from "../1017k.js";
+import { centralEnabled, centralToken, legacyIdentityPath, validateCentralSession } from "../central-auth.js";
 import { getStealthSettings } from '../data/stealth-settings.ts';
 import { getLoginVerification } from '../data/login-verification.ts';
 import { validateSession } from '../session.js';
@@ -53,13 +53,15 @@ async function integration(request: Request, env, ctx, dispatch) {
 export function createSiteEntry(dispatch) {
   return async (request: Request, env, ctx) => {
     try {
-      const settings = await getStealthSettings(env.DB);
       const url = new URL(request.url);
       const path = url.pathname;
-      if (centralEnabled(env)) {
-        const key = create1017Key(env);
+      const key = centralEnabled(env) ? create1017Key(env) : null;
+      if (key) {
         const authResponse = await key.handle(request);
         if (authResponse) return authResponse;
+      }
+      const settings = await getStealthSettings(env.DB);
+      if (key) {
         const callback = await integration(request, env, ctx, dispatch);
         if (callback) return callback;
         if (settings?.enabled && path.startsWith(`${settings.apiPrefix}/`)) {
@@ -75,6 +77,14 @@ export function createSiteEntry(dispatch) {
           return privateResponse(await dispatch(apiPath === path ? request : new Request(url, request), env, ctx));
         }
         const token = centralToken(request);
+        const adminPage = path === '/admin' || path.startsWith('/admin/');
+        if (adminPage || ['/contacts', '/settings'].includes(path)) {
+          const required = await key.requireUser(request, { mode: 'page', ...(adminPage ? { role: 'admin' } : {}) });
+          if (!required.ok) return required.response;
+          const validation = await validateCentralSession(env, token, {}, request, required.user);
+          if (!validation.ok) return key.errorResponse(new AuthError(validation.status === 503 ? 'unavailable' : 'forbidden'));
+          return await assets(request, env, settings, true);
+        }
         const valid = token ? (await validateSession(env, token, { allowGuest: true })).ok : false;
         if (!valid && settings?.enabled && !['/', '/login', settings.loginPath].includes(path) && !path.startsWith('/assets/')) return notFound();
         return await assets(request, env, settings, valid);

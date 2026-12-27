@@ -8,7 +8,7 @@ export const PAGE_PERMISSIONS = {
 };
 export const can = (key: string) => hasPermission(store.session, key);
 export function canVisit(page: string) {
-  if (usesCentralIdentity && ['invites', 'login-verification', 'rbac'].includes(page)) return false;
+  if (usesCentralIdentity && ['invites', 'login-verification'].includes(page)) return false;
   return page in PAGE_PERMISSIONS ? PAGE_PERMISSIONS[page].some(can) : Boolean(store.session?.isSuperAdmin);
 }
 export function firstAdminPage() {

@@ -116,7 +116,7 @@ async function removeUser(user) {
 
 onMounted(async () => {
   await loadUsers();
-  if (store.session?.isSuperAdmin) {
+  if (!usesCentralIdentity && store.session?.isSuperAdmin) {
     await loadMore();
   }
 });
@@ -167,7 +167,7 @@ onMounted(async () => {
                 <td class="admin-user-identity">
                   <strong>{{ user.displayName }}</strong>
                   <div class="muted">@{{ user.username }}</div>
-                  <div v-if="usesCentralIdentity" class="muted">{{ user.appRole || (user.isSuperAdmin ? 'admin' : 'user') }}</div>
+                  <div v-if="usesCentralIdentity" class="muted">{{ user.appRole || t('rbac.unlinked') }}</div>
                   <div v-else class="muted">{{ t(user.isSuperAdmin ? 'rbac.superAdmin' : user.canAccessAdmin ? 'rbac.subAdmin' : 'rbac.ordinary') }} · {{ user.role?.id === 1 ? t('rbac.ordinary') : user.role?.name }}<span v-if="user.role && !user.role.enabled"> · {{ t('rbac.disabled') }}</span><span v-if="user.managementProtected"> · {{ t('rbac.protected') }}</span></div>
                 </td>
                 <td :data-label="t('users.columns.status')"><span class="admin-status" :class="{ 'admin-status--disabled': user.isDisabled }">{{ userStatus(user) }}</span></td>

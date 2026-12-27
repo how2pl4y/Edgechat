@@ -6,9 +6,11 @@ import { ADMIN_PERMISSIONS, togglePermission } from '../../../shared/admin-permi
 import UiButton from '../components/ui/Button.vue';
 import UserGroupAssignment from '../components/admin/UserGroupAssignment.vue';
 import { formatDateTime, t } from '../i18n.js';
+import { usesCentralIdentity } from '../gateway.ts';
 import { useUserGroupOptions } from '../composables/useUserGroupOptions.ts';
 const choices = useUserGroupOptions();
 const roles = ref([]);
+const managementUrl = ref('');
 const selected = ref(null);
 const editorOpen = ref(false);
 const busy = ref(false);
@@ -40,7 +42,18 @@ async function perform(operation) {
 // 编辑区和成员区位于表格下方，打开后滚动到可视区域，避免用户误以为点击无反应。
 async function reveal() { await nextTick(); workspace.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function closeWorkspace() { editorOpen.value = false; selected.value = null; members.value = []; }
-async function load() { roles.value = (await api.rbacRoles(roleOffset.value)).roles; }
+async function load() {
+  const payload = await api.rbacRoles(roleOffset.value);
+  roles.value = payload.roles;
+  managementUrl.value = payload.managementUrl || '';
+  if (usesCentralIdentity && selected.value) {
+    const group = roles.value.find(role => role.id === selected.value.id);
+    if (group) {
+      members.value = (await api.rbacMembers(group.id, memberOffset.value)).members;
+      selected.value = group;
+    }
+  }
+}
 function edit(role = null) {
   selected.value = role; editorOpen.value = true; members.value = [];
   Object.assign(form, { name: role?.name || '', description: role?.description || '', enabled: role?.enabled ?? true, permissions: [...(role?.permissions || [])] });
@@ -59,11 +72,14 @@ async function remove(role) {
   await perform(async () => { await api.deleteRbacRole(role.id); if (selected.value?.id === role.id) closeWorkspace(); await load(); });
 }
 async function loadMembers(role, offset = 0) {
-  if (!choices.roles.value.length) await choices.loadMore();
+  if (!usesCentralIdentity && !choices.roles.value.length) await choices.loadMore();
   const opening = selected.value?.id !== role.id || editorOpen.value;
-  selected.value = role; editorOpen.value = false; memberOffset.value = offset;
-  await perform(async () => { members.value = (await api.rbacMembers(role.id, offset)).members; });
-  if (opening) reveal();
+  await perform(async () => {
+    const payload = await api.rbacMembers(role.id, offset);
+    members.value = payload.members;
+    selected.value = role; editorOpen.value = false; memberOffset.value = offset;
+    if (opening) reveal();
+  });
 }
 async function memberChanged() {
   await load();
@@ -80,30 +96,31 @@ onMounted(() => perform(load));
 <template>
   <div class="admin-section rbac-page" :aria-busy="busy">
     <header class="admin-section__header">
-      <div class="admin-section__heading"><h2>{{ t('rbac.title') }}</h2><p>{{ t('rbac.description') }}</p></div>
+      <div class="admin-section__heading"><h2>{{ t('rbac.title') }}</h2><p>{{ t(usesCentralIdentity ? 'rbac.centralDescription' : 'rbac.description') }}</p></div>
       <div class="inline-actions">
         <UiButton variant="secondary" :disabled="busy" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="perform(load)"><RefreshCw :size="18" /></UiButton>
-        <UiButton :disabled="busy" @click="edit()"><Plus :size="18" />{{ t('rbac.create') }}</UiButton>
+        <UiButton v-if="!usesCentralIdentity" :disabled="busy" @click="edit()"><Plus :size="18" />{{ t('rbac.create') }}</UiButton>
+        <a v-if="usesCentralIdentity && managementUrl" class="rbac-center-link" :href="managementUrl">{{ t('rbac.manageCentral') }}</a>
       </div>
     </header>
     <p v-if="error || choices.error.value" class="error-text" role="alert">{{ error || choices.error.value }}</p>
     <div class="admin-table-wrap"><table class="list-table">
-      <thead><tr><th>{{ t('rbac.group') }}</th><th>{{ t('rbac.members') }}</th><th>{{ t('rbac.permissions') }}</th><th>{{ t('common.status') }}</th><th>{{ t('users.columns.actions') }}</th></tr></thead>
+      <thead><tr><th>{{ t(usesCentralIdentity ? 'rbac.centralGroupLabel' : 'rbac.group') }}</th><th>{{ t(usesCentralIdentity ? 'rbac.localMembers' : 'rbac.members') }}</th><th>{{ t('rbac.permissions') }}</th><th v-if="!usesCentralIdentity">{{ t('common.status') }}</th><th>{{ t('users.columns.actions') }}</th></tr></thead>
       <tbody><tr v-for="role in roles" :key="role.id" :class="{ 'rbac-row--active': selected?.id === role.id }">
-        <td><strong>{{ role.name }}</strong><p class="muted rbac-description">{{ role.description }}</p></td>
-        <td>{{ role.memberCount }}</td><td>{{ role.permissions.length }}</td>
-        <td>{{ t(role.enabled ? 'common.enabled' : 'rbac.disabled') }}<div class="muted">{{ formatDateTime(role.updatedAt) }}</div></td>
+        <td><strong>{{ role.name }}</strong><p class="muted rbac-description">{{ usesCentralIdentity ? t(`rbac.centralGroup.${role.name}`) : role.description }}</p></td>
+        <td>{{ role.memberCount }}</td><td>{{ usesCentralIdentity ? t(`rbac.centralScope.${role.name}`) : role.permissions.length }}</td>
+        <td v-if="!usesCentralIdentity">{{ t(role.enabled ? 'common.enabled' : 'rbac.disabled') }}<div class="muted">{{ formatDateTime(role.updatedAt) }}</div></td>
         <td><div class="inline-actions">
-          <UiButton v-if="role.id !== 1" variant="secondary" size="sm" :disabled="busy" @click="edit(role)">{{ t('common.edit') }}</UiButton>
+          <UiButton v-if="!usesCentralIdentity && role.id !== 1" variant="secondary" size="sm" :disabled="busy" @click="edit(role)">{{ t('common.edit') }}</UiButton>
           <UiButton variant="secondary" size="sm" :disabled="busy" :title="t('rbac.members')" :aria-label="t('rbac.members')" @click="loadMembers(role)"><Users :size="17" /></UiButton>
-          <UiButton v-if="role.id !== 1" variant="destructive" size="sm" :disabled="busy || role.memberCount > 0" :title="t('common.delete')" :aria-label="t('common.delete')" @click="remove(role)"><Trash2 :size="17" /></UiButton>
+          <UiButton v-if="!usesCentralIdentity && role.id !== 1" variant="destructive" size="sm" :disabled="busy || role.memberCount > 0" :title="t('common.delete')" :aria-label="t('common.delete')" @click="remove(role)"><Trash2 :size="17" /></UiButton>
         </div></td>
       </tr></tbody>
     </table></div>
     <div v-if="roleOffset > 0 || roles.length >= 100" class="rbac-pager"><UiButton variant="secondary" size="sm" :disabled="busy || roleOffset === 0" :aria-label="t('rbac.previous')" @click="rolePage(-1)"><ChevronLeft :size="18" /></UiButton><UiButton variant="secondary" size="sm" :disabled="busy || roles.length < 100" :aria-label="t('rbac.next')" @click="rolePage(1)"><ChevronRight :size="18" /></UiButton></div>
 
     <div ref="workspace" class="rbac-workspace">
-      <form v-if="editorOpen" class="rbac-panel" @submit.prevent="save">
+      <form v-if="editorOpen && !usesCentralIdentity" class="rbac-panel" @submit.prevent="save">
         <header class="rbac-panel__header">
           <div><h3>{{ selected ? selected.name : t('rbac.create') }}</h3><p class="muted">{{ t('rbac.changes', { added: changes.added.length, removed: changes.removed.length }) }}</p></div>
           <UiButton variant="ghost" size="sm" :title="t('common.close')" :aria-label="t('common.close')" @click="closeWorkspace"><X :size="18" /></UiButton>
@@ -141,7 +158,7 @@ onMounted(() => perform(load));
 
       <section v-else-if="selected" class="rbac-panel">
         <header class="rbac-panel__header">
-          <div><h3>{{ selected.name }}</h3><p class="muted">{{ t('rbac.members') }} · {{ selected.memberCount }}</p></div>
+          <div><h3>{{ selected.name }}</h3><p class="muted">{{ t(usesCentralIdentity ? 'rbac.localMembers' : 'rbac.members') }} · {{ selected.memberCount }}</p></div>
           <UiButton variant="ghost" size="sm" :title="t('common.close')" :aria-label="t('common.close')" @click="closeWorkspace"><X :size="18" /></UiButton>
         </header>
         <p v-if="!members.length" class="rbac-empty">{{ t('rbac.noMembers') }}</p>
@@ -149,7 +166,7 @@ onMounted(() => perform(load));
           <li v-for="user in members" :key="`${user.id}:${user.authzVersion}`" class="rbac-member">
             <span class="rbac-member__avatar" aria-hidden="true">{{ (user.displayName || user.username || '?').slice(0, 1).toUpperCase() }}</span>
             <div class="rbac-member__info"><strong>{{ user.displayName }}</strong><span class="muted">@{{ user.username }}<template v-if="user.deletedAt"> · {{ t('common.deleted') }}</template></span></div>
-            <UserGroupAssignment :user="{ ...user, role: { id: selected.id, name: selected.name } }" :roles="choices.roles.value" :has-more-roles="choices.hasMore.value" :roles-loading="choices.loading.value" @more-roles="choices.loadMore" @changed="memberChanged" />
+            <UserGroupAssignment v-if="!usesCentralIdentity" :user="{ ...user, role: { id: selected.id, name: selected.name } }" :roles="choices.roles.value" :has-more-roles="choices.hasMore.value" :roles-loading="choices.loading.value" @more-roles="choices.loadMore" @changed="memberChanged" />
           </li>
         </ul>
         <footer v-if="memberOffset > 0 || members.length >= 100" class="rbac-pager"><UiButton variant="secondary" size="sm" :disabled="busy || memberOffset === 0" :aria-label="t('rbac.previous')" @click="loadMembers(selected, memberOffset - 100)"><ChevronLeft :size="18" /></UiButton><UiButton variant="secondary" size="sm" :disabled="busy || members.length < 100" :aria-label="t('rbac.next')" @click="loadMembers(selected, memberOffset + 100)"><ChevronRight :size="18" /></UiButton></footer>

@@ -64,3 +64,6 @@
   .rbac-panel__footer .inline-actions { width: 100%; }
   .rbac-panel__footer .inline-actions > * { flex: 1; }
 }
+
+.rbac-center-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: var(--admin-radius-control); background: var(--admin-green-bg); color: var(--admin-green-hover); font-weight: 600; text-decoration: none; }
+.rbac-center-link:hover { text-decoration: underline; }

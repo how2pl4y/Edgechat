@@ -1,8 +1,9 @@
-import { ADMIN_PERMISSIONS, validatePermissions } from '../../../shared/admin-permissions.ts';
+import { ADMIN_PERMISSIONS, PERMISSION_KEYS, validatePermissions } from '../../../shared/admin-permissions.ts';
 import { runAuthorizedBatch, readAuthorization } from '../rbac/authorization.ts';
 import { ApiError } from '../errors.js';
 import { parseJsonRequest } from '../utils.js';
 import { notifyUserInbox } from '../do-bridge.js';
+import { CENTRAL_GROUPS, centralEnabled } from '../central-auth.js';
 
 function page(c) {
   const offset = Number(c.req.query('offset') || 0);
@@ -33,6 +34,16 @@ export function registerRbacRoutes(app) {
   });
   app.get('/api/admin/rbac/permissions', (c) => c.json({ permissions: ADMIN_PERMISSIONS }));
   app.get('/api/admin/rbac/roles', async (c) => {
+    if (centralEnabled(c.env)) {
+      const { results } = await c.env.DB.prepare(`SELECT identity_role, COUNT(*) AS memberCount FROM users
+        WHERE identity_id IS NOT NULL AND deleted_at IS NULL GROUP BY identity_role`).all();
+      const offset = page(c);
+      const roles = CENTRAL_GROUPS.map(group => ({
+        ...group, enabled: true, permissions: group.manage ? PERMISSION_KEYS : [],
+        memberCount: Number(results.find(row => row.identity_role === group.name)?.memberCount || 0)
+      })).slice(offset, offset + 100);
+      return c.json({ roles, managementUrl: new URL('/account/admin', c.env.AUTH_ORIGIN).href });
+    }
     const { results } = await c.env.DB.prepare(`SELECT r.*,
       (SELECT COUNT(*) FROM rbac_user_roles WHERE role_id = r.id) AS memberCount,
       (SELECT json_group_array(permission_key) FROM rbac_role_permissions WHERE role_id = r.id) AS permissions
@@ -79,6 +90,15 @@ export function registerRbacRoutes(app) {
     return c.json({ ok: true });
   });
   app.get('/api/admin/rbac/roles/:id/members', async (c) => {
+    if (centralEnabled(c.env)) {
+      const group = CENTRAL_GROUPS.find(group => group.id === Number(c.req.param('id')));
+      if (!group) throw new ApiError('权限组不存在', 404);
+      const { results } = await c.env.DB.prepare(`SELECT id, username, display_name AS displayName,
+        authz_version AS authzVersion FROM users
+        WHERE identity_id IS NOT NULL AND identity_role = ? AND deleted_at IS NULL
+        ORDER BY id LIMIT 100 OFFSET ?`).bind(group.name, page(c)).all();
+      return c.json({ members: results });
+    }
     const { results } = await c.env.DB.prepare(`SELECT u.id, u.username, u.display_name AS displayName, u.deleted_at AS deletedAt,
       u.authz_version AS authzVersion, u.is_super_admin AS isSuperAdmin, u.management_protected AS managementProtected FROM users u JOIN rbac_user_roles ur ON ur.user_id = u.id
       WHERE ur.role_id = ? ORDER BY u.id LIMIT 100 OFFSET ?`).bind(Number(c.req.param('id')), page(c)).all();
