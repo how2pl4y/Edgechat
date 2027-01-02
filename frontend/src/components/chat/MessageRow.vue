@@ -127,7 +127,8 @@ const time = computed(() => props.msg.createdAt ? formatTime(props.msg.createdAt
   touch-action: pan-y;
   -webkit-touch-callout: none;
 }
-.message-bubble--with-attachment { padding-bottom: 20px; }
+.message-bubble--with-attachment,
+.message-bubble:has(> .message-time):not(:has(> .message-device)) { padding-bottom: 20px; }
 .message-row--own .message-bubble {
   background: var(--chat-outgoing);
   border-radius: 14px 14px 4px 14px;
