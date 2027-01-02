@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
 import { getNativeNotificationBridge } from "../capacitor-platform.ts";
 import { t } from "../i18n.js";
 import { messageMarkdownToPlainText } from "../message-markdown.ts";
@@ -43,35 +43,61 @@ export function useBrowserNotifications(options = {}) {
 		options.nativeNotifications === undefined
 			? getNativeNotificationBridge()
 			: options.nativeNotifications;
+	// Echo1017 exposes this port only to the top-level Android chat origin.
+	// Its foreground service owns delivery even when the web page is suspended.
+	const inbox = browserWindow?.Echo1017Inbox;
+	const echo = typeof inbox?.postMessage === "function" ? inbox : null;
 	const storageKey = `${STORAGE_KEY_PREFIX}:${options.userId || "guest"}`;
 	const savedPreferences = loadPreferences(storage, storageKey);
 	const supported = computed(
-		() => Boolean(nativeNotifications) || typeof notificationApi === "function",
+		() => Boolean(echo || nativeNotifications) || typeof notificationApi === "function",
 	);
 	const permission = ref(
-		nativeNotifications
+		echo || nativeNotifications
 			? "prompt"
 			: supported.value
 				? notificationApi.permission
 				: "unsupported",
 	);
 	const enabled = ref(
-		savedPreferences.enabled &&
+		!echo && savedPreferences.enabled &&
 			(Boolean(nativeNotifications) || permission.value === "granted"),
 	);
 	const mutedRoomKeys = ref(new Set(savedPreferences.mutedRooms));
+
+	function syncMutedRooms() {
+		echo?.postMessage(JSON.stringify({ mutedRooms: [...mutedRoomKeys.value] }));
+	}
+
+	if (echo) {
+		const receive = ({ data }) => {
+			if (!["enabled", "disabled", "blocked"].includes(data)) return;
+			enabled.value = data === "enabled";
+			permission.value = data === "blocked" ? "denied" : enabled.value ? "granted" : "prompt";
+		};
+		echo.onmessage = receive;
+		if (getCurrentScope()) onScopeDispose(() => {
+			if (echo.onmessage === receive) echo.onmessage = null;
+		});
+		syncMutedRooms();
+		echo.postMessage("status");
+	}
 
 	function persistPreferences() {
 		storage?.setItem(
 			storageKey,
 			JSON.stringify({
-				enabled: enabled.value,
+				enabled: echo ? savedPreferences.enabled : enabled.value,
 				mutedRooms: [...mutedRoomKeys.value],
 			}),
 		);
 	}
 
 	function syncPermission() {
+		if (echo) {
+			echo.postMessage("status");
+			return Promise.resolve(permission.value);
+		}
 		if (nativeNotifications) {
 			return nativeNotifications.checkPermission().then((state) => {
 				permission.value = state;
@@ -104,6 +130,7 @@ export function useBrowserNotifications(options = {}) {
 	});
 
 	const notificationActionLabel = computed(() => {
+		if (echo && permission.value === "denied") return t("notifications.enable");
 		if (!supported.value) return t("notifications.unsupported");
 		if (permission.value === "denied") return t("notifications.blocked");
 		return enabled.value
@@ -112,10 +139,14 @@ export function useBrowserNotifications(options = {}) {
 	});
 
 	const notificationToggleDisabled = computed(
-		() => !supported.value || permission.value === "denied",
+		() => !echo && (!supported.value || permission.value === "denied"),
 	);
 
 	async function toggleNotifications() {
+		if (echo) {
+			echo.postMessage("settings");
+			return notificationActionLabel.value;
+		}
 		await syncPermission();
 		if (notificationToggleDisabled.value) {
 			return notificationActionLabel.value;
@@ -152,6 +183,7 @@ export function useBrowserNotifications(options = {}) {
 			nextMutedRooms.add(key);
 		}
 		mutedRoomKeys.value = nextMutedRooms;
+		syncMutedRooms();
 		persistPreferences();
 		return nextMutedRooms.has(key);
 	}
@@ -163,6 +195,7 @@ export function useBrowserNotifications(options = {}) {
 	}
 
 	function notifyRoom(event) {
+		if (echo) return false; // Native inbox socket already receives this event.
 		const room = event?.room || event;
 		const needsAttention = Boolean(event?.mentionsMe || event?.replyToMe);
 		void syncPermission();

@@ -259,3 +259,27 @@ test("Capacitor 通知复用会话偏好并交给原生插件展示", async () =
 		},
 	]);
 });
+
+test("Echo1017 uses Android settings and the inbox socket without browser notifications", async () => {
+	const sent = [];
+	const port = { postMessage: message => sent.push(message) };
+	const api = useBrowserNotifications({
+		browserWindow: { Echo1017Inbox: port },
+		storage: createStorage(), userId: 7, nativeNotifications: null,
+	});
+	assert.equal(api.notificationToggleDisabled.value, false);
+	assert.equal(sent.at(-1), "status");
+	port.onmessage({ data: "blocked" });
+	assert.equal(api.notificationToggleDisabled.value, false);
+	await api.toggleNotifications();
+	assert.equal(sent.at(-1), "settings");
+	assert.equal(api.notificationsEnabled.value, false);
+	port.onmessage({ data: "enabled" });
+	assert.equal(api.notificationsEnabled.value, true);
+	const room = { kind: "dm", id: 17 };
+	assert.equal(api.notifyRoom({ room }), false);
+	api.toggleRoomMuted(room);
+	assert.deepEqual(JSON.parse(sent.at(-1)), { mutedRooms: ["dm:17"] });
+	port.onmessage({ data: "disabled" });
+	assert.equal(api.notificationsEnabled.value, false);
+});
