@@ -73,6 +73,7 @@ export function createMessageSubmission({
 				attachment: payload.attachment,
 				mentionUserIds,
 			};
+			if (meta.deviceKeyName) persistencePayload.deviceKeyName = meta.deviceKeyName;
 			if (reply.messageId) {
 				persistencePayload.replyToMessageId = reply.messageId;
 				persistencePayload.replyToSenderId = reply.senderId;

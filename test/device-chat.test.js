@@ -1,3 +1,4 @@
+import { listMessages } from '../worker/src/data/messages.js';
 import { ChannelRoom } from '../worker/src/do/ChannelRoom.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -39,7 +40,7 @@ test('Device keys are scoped to one identity and DM membership, with independent
   );
   const keys = '/api/me/device-keys';
   const csrf = (await (await request('/auth/csrf')).json()).data.csrfToken;
-  const manage = (path='', method='POST') => request(keys+path, { method, headers: {origin,'x-csrf-token':csrf,'content-type':'application/json'}, body: JSON.stringify({name:'X5'}) });
+  const manage = (path='', method='POST') => request(keys+path, { method, headers: {origin,'x-csrf-token':csrf,'content-type':'application/json'}, body: JSON.stringify({name:'bot-apikey'}) });
   const device = (key, path='/inbox', body) => request('/api/device/v1'+path, {
     headers:{cookie:'',authorization:'Bearer '+key,'content-type':'application/json'},method:body?'POST':'GET',body:body && JSON.stringify(body)
   });
@@ -74,10 +75,11 @@ test('Device keys are scoped to one identity and DM membership, with independent
   env.CHANNEL_ROOM={idFromName:n=>n,get:()=>channel};
   env.USER_INBOX=env.TELEGRAM_NOTIFICATIONS={idFromName:n=>n,get:()=>({fetch:async()=>Response.json({ok:true})})};
   for(let i=0;i<2;i++) {
-    assert.equal((await device(user.apiKey,room+'/messages',{content:'Reply',clientMessageId:'abcdefghijkl'})).status,200);
+    assert.equal((await device(user.apiKey,room+'/messages',{content:'Reply',deviceKeyName:'fake',clientMessageId:'abcdefghijkl'})).status,200);
     await Promise.all(pending.splice(0));
   }
   const peer=await (await device(admin.apiKey,room+'/messages')).json();
+  assert.ok(peer.items.every(m => !('deviceKeyName' in m)));
   assert.deepEqual(peer.items.map(m=>m.text),['Hello','Reply']);
   assert.deepEqual(peer.items.map(m=>m.mine),[true,false]);
   assert.notEqual(db.exec('SELECT content FROM messages ORDER BY id DESC LIMIT 1')[0].values[0][0],'Reply');
@@ -96,6 +98,9 @@ test('Device keys are scoped to one identity and DM membership, with independent
   assert.equal((await device(rotated.apiKey)).status,200);
   assert.equal((await manage('/'+user.item.id,'DELETE')).status,200);
   assert.equal((await device(rotated.apiKey)).status,401);
+  const history=await listMessages(env,opened.id);
+  assert.deepEqual(history.map(m=>m.deviceKeyName),[undefined,'bot-apikey','bot-apikey']);
+  assert.equal(history[1].content,'Reply');
   const replacement=await (await manage()).json();
   identity={...identity,role:'guest'};
   assert.equal((await request(keys)).status,403);

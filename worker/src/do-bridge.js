@@ -77,13 +77,13 @@ export function updateCallLease(env, userId, lease, release = false) {
   });
 }
 
-export function submitClientRoomAction(env, { room, principal, action }) {
+export function submitClientRoomAction(env, { room, principal, action, deviceKeyName }) {
   return forwardVerifiedRequest({
     stub: getChannelRoomStub(env, room.kind, room.id),
     request: new Request(`${INTERNAL_ORIGIN}/client-action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ room, action })
+      body: JSON.stringify({ room, action, deviceKeyName })
     }),
     pathname: '/client-action',
     principal

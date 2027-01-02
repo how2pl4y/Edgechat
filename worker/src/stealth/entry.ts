@@ -57,6 +57,7 @@ export function createSiteEntry(dispatch) {
       const path = url.pathname;
       const key = centralEnabled(env) ? create1017Key(env) : null;
       if (key) {
+        if (path === '/signed-out' && request.method === 'GET') return Response.redirect(new URL('/login', url).href, 303);
         const authResponse = await key.handle(request);
         if (authResponse) return authResponse;
       }

@@ -203,6 +203,7 @@ export default {
   'chat.mentionedMe': '有人@我',
   'chat.send': '发送',
   'chat.realtimeNotReady': '实时连接尚未就绪，请稍后重试',
+  'chat.fromDevice': '来自{name}',
   'chat.messagePending': '发送中',
   'chat.messageUnconfirmed': '尚未确认送达',
   'chat.retryMessage': '重试发送',

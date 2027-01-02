@@ -297,6 +297,7 @@ export default {
   "chat.mentionedMe": "有人@我",
   "chat.send": "發送",
   "chat.realtimeNotReady": "實時連接尚未就緒，請稍後重試",
+  "chat.fromDevice": "來自{name}",
   "chat.messagePending": "發送中",
   "chat.messageUnconfirmed": "尚未確認送達",
   "chat.retryMessage": "重試發送",

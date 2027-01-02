@@ -226,6 +226,7 @@ CREATE TABLE IF NOT EXISTS messages (
   bridge_event_id TEXT,
   bridge_sent_at INTEGER,
   source_instance TEXT,
+  device_key_name TEXT,
   bridge_target_revision INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted_at TEXT,

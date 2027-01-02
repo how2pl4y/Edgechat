@@ -68,10 +68,11 @@ export function registerDeviceChat(app) {
   app.use(device+'/*',async (c,next)=>{
     c.header('Cache-Control','private, no-store');
     const token=/^Bearer (ec_[0-9a-f]{64})$/.exec(c.req.header('Authorization') || '')?.[1];
-    const user=token && await c.env.DB.prepare(`SELECT u.id AS userId, u.display_name AS displayName
+    const user=token && await c.env.DB.prepare(`SELECT k.name AS deviceKeyName, u.id AS userId, u.display_name AS displayName
       FROM device_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=? AND ${eligible}`).bind(await digest(token)).first();
     if (!user) return c.json({error:'无效的设备密钥或账号已停用'},401);
-    c.set('deviceUser',user);
+    c.set('deviceKeyName',user.deviceKeyName);
+    c.set('deviceUser',{userId:user.userId,displayName:user.displayName});
     await next();
   });
   app.get(device+'/inbox',async c=>{
@@ -116,7 +117,7 @@ export function registerDeviceChat(app) {
     if (typeof content!=='string' || !content.trim() || new TextEncoder().encode(content).length>8000 ||
       typeof clientMessageId!=='string' || !/^[a-zA-Z0-9_-]{12,64}$/.test(clientMessageId)) return c.json({error:'消息格式无效'},400);
     const response=await submitClientRoomAction(c.env,{room:c.get('deviceRoom'),principal:{userId:c.get('deviceUser').userId,isAdmin:false},
-      action:{type:'send',content,clientMessageId:'device:'+clientMessageId}});
+      deviceKeyName:c.get('deviceKeyName'),action:{type:'send',content,clientMessageId:'device:'+clientMessageId}});
     if (!response.ok) return c.json({error:'无法发送私聊消息'},response.status);
     return c.json({ok:true});
   });

@@ -66,6 +66,7 @@ const time = computed(() => props.msg.createdAt ? formatTime(props.msg.createdAt
 			/>
 			<MessageMarkdown v-if="msg.content" :content="msg.content" :mentions="msg.mentions" :current-user-id="currentUserId" />
 			<MessageAttachment v-if="msg.attachment" :attachment="msg.attachment" />
+			<small v-if="msg.deviceKeyName" class="message-device">{{ t('chat.fromDevice', { name: msg.deviceKeyName }) }}</small>
 			<div v-if="msg.sendStatus" class="message-delivery" role="status">
 				<template v-if="msg.sendStatus === 'pending'"><Clock3 :size="13" /><span>{{ t('chat.messagePending') }}</span></template>
 				<template v-else>
@@ -141,6 +142,16 @@ const time = computed(() => props.msg.createdAt ? formatTime(props.msg.createdAt
   margin-bottom: 4px;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+.message-device {
+  display: block;
+  margin-top: 4px;
+  padding-right: 48px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--chat-muted);
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
 }
 .message-time {
   position: absolute;

@@ -66,7 +66,7 @@ onMounted(() => run('load'));
     </div>
     <template v-else>
       <form v-if="ready && (limit === null || items.length < limit)" class="actions" @submit.prevent="run('create')">
-        <input v-model="name" maxlength="48" aria-label="设备名称" placeholder="设备名称，如 YouDao X5" />
+        <input v-model="name" maxlength="48" aria-label="设备名称" placeholder="设备名称，如 bot-apikey" />
         <button :disabled="busy || !name.trim()">创建密钥</button>
       </form>
       <div v-for="item in items" :key="item.id" class="key-row">

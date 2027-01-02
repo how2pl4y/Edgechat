@@ -9,6 +9,7 @@ import { getStoredNativeServerOrigin, isCapacitorAndroid } from '../capacitor-pl
 import { readLoginSubmission } from '../login-submission.ts';
 import { loadAuthFonts } from '../auth-fonts.js';
 import api from '../api.js';
+import CentralIdentity from '../components/CentralIdentity.vue';
 import { usesCentralIdentity } from '../gateway.ts';
 import LoginVerification from '../components/LoginVerification.vue';
 
@@ -78,7 +79,9 @@ async function submit(event) {
 
       <p v-if="registered" class="success-hint">{{ t('auth.registerSuccess') }}</p>
 
-      <a v-if="usesCentralIdentity" class="login-btn" href="/auth/login?returnTo=%2F">1017K · {{ t('auth.signIn') }}</a>
+      <CentralIdentity v-if="usesCentralIdentity" :login-label="'1017K · ' + t('auth.signIn')">
+        <a class="login-btn" href="/auth/login?returnTo=%2F">1017K · {{ t('auth.signIn') }}</a>
+      </CentralIdentity>
       <form v-else class="login-form" @submit.prevent="submit">
         <div v-if="isCapacitorAndroid" class="input-wrapper">
           <span ref="serverCursor" class="custom-cursor"></span>

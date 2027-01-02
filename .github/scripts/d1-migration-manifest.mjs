@@ -266,6 +266,11 @@ export const D1_MIGRATIONS = [
     file: "worker/migrations/2027-01-02-device-api-keys.sql",
     artifacts: ["table:device_api_keys", "index:idx_device_keys_owner", "trigger:revoke_device_keys_on_downgrade"],
   },
+  {
+    id: "2027-01-02-message-device-name",
+    file: "worker/migrations/2027-01-02-message-device-name.sql",
+    artifacts: ["column:messages.device_key_name"],
+  },
 ];
 
 // b3f6855 曾发布、0c13e8f 已撤回的迁移：仅识别历史 ledger，不要求新安装创建废弃表，也不删除旧数据。

@@ -28,6 +28,7 @@ export type MessageView = {
 	id: number | string;
 	sender: MessageSender;
 	clientMessageId?: string;
+	deviceKeyName?: string;
 	sendStatus?: "pending" | "failed";
 	sendError?: string;
 	content?: string;

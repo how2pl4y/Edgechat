@@ -216,7 +216,7 @@ export class ChannelRoom {
       );
     }
 
-    const meta = { principal, room: access.room };
+    const meta = { principal, room: access.room, deviceKeyName: payload.deviceKeyName };
     try {
       if (action?.type === 'send') {
         const result = await submitRoomMessageIdempotent(this.env, meta, action);

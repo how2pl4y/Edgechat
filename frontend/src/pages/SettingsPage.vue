@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import DeviceKeys from '../components/settings/DeviceKeys.vue';
 import api from '../api.js';
+import CentralIdentity from '../components/CentralIdentity.vue';
 import { usesCentralIdentity } from '../gateway.ts';
 import store from '../store.js';
 import TelegramNotificationSettings from '../components/settings/TelegramNotificationSettings.vue';
@@ -395,7 +396,9 @@ async function changePassword() {
 
         <section class="settings-section">
           <h2>{{ t('settings.securitySection') }}</h2>
-          <a v-if="usesCentralIdentity" href="/auth/account?section=security">1017K · {{ t('settings.securitySection') }}</a>
+          <CentralIdentity v-if="usesCentralIdentity">
+            <a href="/auth/account?section=security">1017K · {{ t('settings.securitySection') }}</a>
+          </CentralIdentity>
           <template v-else>
           <label class="field-compact">
             <span>{{ t('settings.currentPassword') }}</span>

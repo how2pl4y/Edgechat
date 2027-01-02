@@ -224,6 +224,7 @@ export default {
   'chat.mentionedMe': 'Mentioned you',
   'chat.send': 'Send',
   'chat.realtimeNotReady': 'The realtime connection is not ready yet. Please try again.',
+  'chat.fromDevice': 'From {name}',
   'chat.messagePending': 'Sending',
   'chat.messageUnconfirmed': 'Delivery not confirmed',
   'chat.retryMessage': 'Retry sending',
