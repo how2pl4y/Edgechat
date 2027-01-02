@@ -66,6 +66,10 @@ async function request(path, options = {}) {
 }
 
 export default {
+  deviceKeys() { return request('/me/device-keys'); },
+  createDeviceKey(name) { return request('/me/device-keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: { name } }); },
+  rotateDeviceKey(id) { return request(`/me/device-keys/${id}/rotate`, { method: 'POST' }); },
+  deleteDeviceKey(id) { return request(`/me/device-keys/${id}`, { method: 'DELETE' }); },
   loginVerification() { return request('/auth/verification'); },
   adminLoginVerification() { return request('/admin/login-verification'); },
   saveAdminLoginVerification(body) {

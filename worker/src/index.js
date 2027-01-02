@@ -1,3 +1,4 @@
+import { registerDeviceChat, registerKeyManagement } from './api/device-chat.js';
 import { Hono } from 'hono';
 import { centralEnabled, browserSession, legacyIdentityPath } from './central-auth.js';
 import { registerDirectUploads } from './api/direct-uploads.ts';
@@ -187,8 +188,10 @@ app.post('/api/auth/login', async (c) => {
 });
 
 registerV1Routes(app);
+registerDeviceChat(app);
 
 app.use('/api/*', authMiddleware);
+registerKeyManagement(app);
 registerDirectUploads(app);
 registerLoginNetworkRoutes(app);
 

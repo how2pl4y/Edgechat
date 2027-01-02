@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import DeviceKeys from '../components/settings/DeviceKeys.vue';
 import api from '../api.js';
 import { usesCentralIdentity } from '../gateway.ts';
 import store from '../store.js';
@@ -386,6 +387,10 @@ async function changePassword() {
           <button type="button" class="save-btn" :disabled="savingProfile" @click="saveProfile">
             {{ savingProfile ? t('settings.savingProfile') : t('settings.saveProfile') }}
           </button>
+        </section>
+
+        <section v-if="usesCentralIdentity && session?.userId && session.appRole !== 'guest'" class="settings-section">
+          <DeviceKeys :key="session.userId" />
         </section>
 
         <section class="settings-section">
