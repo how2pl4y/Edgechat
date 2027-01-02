@@ -1,3 +1,4 @@
+import { ChannelRoom } from '../worker/src/do/ChannelRoom.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -67,13 +68,29 @@ test('Device keys are scoped to one identity and DM membership, with independent
   assert.equal(messages.items[0].text,'Hello');
   assert.equal(messages.items[0].mine,false);
   assert.equal((await device(user.apiKey,room+'/read',{messageId:messages.items[0].id})).status,200);
-  let sent;
-  env.CHANNEL_ROOM={idFromName:n=>n,get:()=>({fetch:async req=>{
-    sent=await req.json();return Response.json({created:true});
-  }})};
-  assert.equal((await device(user.apiKey,room+'/messages',{content:'Reply',clientMessageId:'abcdefghijkl'})).status,200);
-  assert.equal(sent.action.content,'Reply');
-  assert.equal(sent.room.kind,'dm');
+  const pending=[];
+  env.EDGECHAT_ENCRYPTION_KEYRING=JSON.stringify({activeKeyId:'v1',keys:{v1: Buffer.alloc(32,7).toString('base64')}});
+  const channel=new ChannelRoom({getWebSockets:()=>[],waitUntil:p=>pending.push(p)},env);
+  env.CHANNEL_ROOM={idFromName:n=>n,get:()=>channel};
+  env.USER_INBOX=env.TELEGRAM_NOTIFICATIONS={idFromName:n=>n,get:()=>({fetch:async()=>Response.json({ok:true})})};
+  for(let i=0;i<2;i++) {
+    assert.equal((await device(user.apiKey,room+'/messages',{content:'Reply',clientMessageId:'abcdefghijkl'})).status,200);
+    await Promise.all(pending.splice(0));
+  }
+  const peer=await (await device(admin.apiKey,room+'/messages')).json();
+  assert.deepEqual(peer.items.map(m=>m.text),['Hello','Reply']);
+  assert.deepEqual(peer.items.map(m=>m.mine),[true,false]);
+  assert.notEqual(db.exec('SELECT content FROM messages ORDER BY id DESC LIMIT 1')[0].values[0][0],'Reply');
+  assert.equal((await device(admin.apiKey,room+'/messages',{content:'收到',clientMessageId:'zyxwvutsrqpo'})).status,200);
+  await Promise.all(pending.splice(0));
+  const inbox=await (await device(user.apiKey,'/inbox')).json();
+  assert.equal(inbox.items[0].unread,1);
+  const reply=await (await device(user.apiKey,room+'/messages')).json();
+  assert.equal(reply.items.at(-1).text,'收到');
+  db.run("UPDATE users SET is_disabled=1 WHERE identity_id='second-id'");
+  assert.equal((await device(user.apiKey)).status,401);
+  db.run("UPDATE users SET is_disabled=0 WHERE identity_id='second-id'");
+  assert.equal((await device(user.apiKey,'/contacts')).status,200);
   const rotated=await (await manage('/'+user.item.id+'/rotate')).json();
   assert.equal((await device(user.apiKey)).status,401);
   assert.equal((await device(rotated.apiKey)).status,200);

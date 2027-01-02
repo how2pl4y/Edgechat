@@ -43,7 +43,7 @@ async function issue(c, rotate) {
 
 // Registered after the standard browser session and CSRF middleware.
 export function registerKeyManagement(app) {
-  app.use(keys+'*',async (c,next)=>{
+  app.use(keys+'/*',async (c,next)=>{
     c.header('Cache-Control','private, no-store');
     const s=c.get('session');
     if (!s?.central || !s.userId || !['user','admin'].includes(s.appRole)) return c.json({error:'需要有聊天权限的账号'},403);
@@ -85,7 +85,7 @@ export function registerDeviceChat(app) {
   });
   app.post(device+'/open',async c=>{
     const me=c.get('deviceUser').userId;
-    const id=Number((await parseJsonRequest(c.req.raw)).userId);
+    const id=Number((await parseJsonRequest(c.req.raw))?.userId);
     if (!Number.isSafeInteger(id) || id<=0 || id===me || !(await getUserProfile(c.env.DB,id))) return c.json({error:'联系人无效'},404);
     const room=await ensureDmChannel(c.env.DB,me,id);
     return c.json({id:Number(room.id)});
@@ -106,13 +106,13 @@ export function registerDeviceChat(app) {
       text:m.content || (m.attachment?'[附件]':'[消息]'),time:m.createdAt}))});
   });
   app.post(route+'/read',async c=>{
-    const messageId=Number((await parseJsonRequest(c.req.raw)).messageId);
+    const messageId=Number((await parseJsonRequest(c.req.raw))?.messageId);
     if (!Number.isSafeInteger(messageId) || messageId<=0) return c.json({error:'消息编号无效'},400);
     await markRoomRead(c.env.DB,{channelId:c.get('deviceRoom').id,userId:c.get('deviceUser').userId,messageId});
     return c.json({ok:true});
   });
   app.post(route+'/messages',async c=>{
-    const {content,clientMessageId}=await parseJsonRequest(c.req.raw);
+    const {content,clientMessageId}=(await parseJsonRequest(c.req.raw)) || {};
     if (typeof content!=='string' || !content.trim() || new TextEncoder().encode(content).length>8000 ||
       typeof clientMessageId!=='string' || !/^[a-zA-Z0-9_-]{12,64}$/.test(clientMessageId)) return c.json({error:'消息格式无效'},400);
     const response=await submitClientRoomAction(c.env,{room:c.get('deviceRoom'),principal:{userId:c.get('deviceUser').userId,isAdmin:false},
